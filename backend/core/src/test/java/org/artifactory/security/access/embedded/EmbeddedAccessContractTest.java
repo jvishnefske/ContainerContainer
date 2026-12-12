@@ -43,6 +43,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.nio.file.Path;
@@ -224,9 +225,16 @@ class EmbeddedAccessContractTest extends ArtifactoryHomeBoundJUnitTest {
         assertEquals("yyyy-MM-dd", platform.getPlatformGeneralConfig().getDateFormat());
     }
 
+    /**
+     * Binds a new context holding the user. Setting the authentication on {@code getContext()} instead would write
+     * into whatever context an earlier test class left on this thread of the reused fork; when that is a mock the
+     * login is lost and every permission check answers as for an unauthenticated caller.
+     */
     private static void loginAs(UserInfo user) {
-        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(
+        SecurityContext context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(new UsernamePasswordAuthenticationToken(
                 new SimpleUser(user), null, List.of(new SimpleGrantedAuthority("USER"))));
+        SecurityContextHolder.setContext(context);
     }
 
     @SuppressWarnings("unchecked")

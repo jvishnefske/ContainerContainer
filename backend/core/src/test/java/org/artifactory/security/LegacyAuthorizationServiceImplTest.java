@@ -78,6 +78,7 @@ import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.testng.Assert;
 import org.testng.annotations.AfterClass;
+import org.testng.annotations.AfterMethod;
 import org.testng.annotations.BeforeClass;
 import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.DataProvider;
@@ -200,6 +201,12 @@ public class LegacyAuthorizationServiceImplTest extends ArtifactoryHomeBoundTest
         interceptors = mock(SecurityConfigurationChangesInterceptors.class);
         MarkerMigrationHelper.bind(markerMigrationHelper);
         userLockInMemoryService = createMock(UserLockInMemoryService.class);
+    }
+
+    @AfterMethod
+    public void clearSecurityContext() {
+        // setUp() and several tests bind a context; do not leave it for the next class in this fork
+        SecurityContextHolder.clearContext();
     }
 
     @AfterClass

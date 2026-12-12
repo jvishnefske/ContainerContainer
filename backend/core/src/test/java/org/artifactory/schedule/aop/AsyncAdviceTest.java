@@ -158,5 +158,7 @@ class AsyncAdviceTest extends ArtifactoryHomeBoundTest {
     void cleanup() throws Exception {
         closeable.close();
         ArtifactoryContextThreadBinder.unbind();
+        // setup() binds a mock SecurityContext; do not leave it for the next class in this fork
+        SecurityContextHolder.clearContext();
     }
 }
