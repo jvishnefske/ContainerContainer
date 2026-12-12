@@ -63,7 +63,7 @@ jobs:
       # See the build job: no network round trip for artifacts that are already in the restored cache.
       - name: Use the cached Maven artifacts without asking the network again
         run: if [ -d ~/.m2/repository ]; then find ~/.m2/repository -name _remote.repositories -delete; fi
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: artifactory-m2
       - name: Restore this build's modules into the local Maven repository
