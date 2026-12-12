@@ -6,9 +6,14 @@
 # The output is an OCI image layout in one tar (oci-layout, index.json, blobs/sha256/...): the image config is the
 # stream's config unchanged (its rootfs.diff_ids are the sha256 of the uncompressed layer tars, which the OCI spec
 # requires), the manifest lists each layer as application/vnd.oci.image.layer.v1.tar+zstd with the digest and size
-# of its compressed blob, and index.json names the image with org.opencontainers.image.ref.name and
+# of its compressed blob, and index.json names the image with org.opencontainers.image.ref.name (the tag) and
 # io.containerd.image.name. A manifest.json in docker-save format points at the same blobs, so `docker load` works
 # with or without the containerd image store; both `podman load` and `skopeo copy oci-archive:...` read the layout.
+#
+# io.containerd.image.name is the fully qualified reference (docker.io/library/<name>:<tag> for a short name), as
+# `docker save` writes it: containerd imports an OCI layout under that annotation verbatim, and a Docker daemon on
+# the containerd image store only finds images by their fully qualified name. With the short name there,
+# `docker load` reports success and `docker run <name>:<tag>` then answers "No such image".
 #
 # Everything is deterministic: JSON with sorted keys and no whitespace, tar entries in a fixed order with mtime 0,
 # owner 0:0 and mode 0644, and zstd at a fixed level in multi-threaded mode (for a given level zstd writes the same
@@ -41,6 +46,21 @@ def sha256_file(path):
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def qualified_name(repo_tag):
+    """repo_tag (<name>:<tag>) as Docker normalizes a reference: a name whose first component is not a registry
+    host (no '.' or ':', not localhost, all lower case) belongs to docker.io, and a docker.io name of one component
+    belongs to library/."""
+    name, tag = repo_tag.rsplit(":", 1)
+    first, slash, rest = name.partition("/")
+    if not slash or not ("." in first or ":" in first or first == "localhost" or first != first.lower()):
+        domain, rest = "docker.io", name
+    else:
+        domain = "docker.io" if first == "index.docker.io" else first
+    if domain == "docker.io" and "/" not in rest:
+        rest = "library/" + rest
+    return f"{domain}/{rest}:{tag}"
 
 
 def main_path(layer_tar):
@@ -102,7 +122,7 @@ def main(archive, out, sizes, zstd, level):
             "digest": manifest_digest,
             "size": len(manifest_bytes),
             "annotations": {
-                "io.containerd.image.name": repo_tag,
+                "io.containerd.image.name": qualified_name(repo_tag),
                 "org.opencontainers.image.ref.name": tag,
             },
         }],

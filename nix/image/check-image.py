@@ -21,7 +21,8 @@
 #
 # Also checks the archive itself: oci-layout and index.json, every blob's sha256 matches its name, every layer is
 # application/vnd.oci.image.layer.v1.tar+zstd, the config's diff_ids are the sha256 of the uncompressed layers, and
-# docker's manifest.json names the same config and layers. Prints a summary and exits non-zero on the first failure.
+# docker's manifest.json names the same config and layers, and index.json names the image by its tag and its fully
+# qualified reference. Prints a summary and exits non-zero on the first failure.
 import hashlib
 import io
 import json
@@ -61,6 +62,7 @@ def main(archive, expect_file):
         fail("manifest.json names another config")
     if docker[0]["Layers"] != ["blobs/sha256/" + l["digest"].split(":")[1] for l in manifest["layers"]]:
         fail("manifest.json names other layers")
+    check_names(docker[0]["RepoTags"], desc.get("annotations", {}))
 
     paths = {}  # path -> TarInfo (last layer wins)
     contents = {}  # path -> bytes, for regular files under the noAccess scan and launcher prefixes
@@ -119,6 +121,27 @@ def main(archive, expect_file):
         fail(f"{expect['var']} is not a volume")
     check_no_access(expect["noAccess"], config["config"], contents)
     print(f"{len(paths)} paths, {len(jars)} jars, {len(elf)} ELF files, user {expect['user']}: ok")
+
+
+def check_names(repo_tags, annotations):
+    """index.json must name the image the way `docker save` does: the tag in org.opencontainers.image.ref.name and
+    the fully qualified reference in io.containerd.image.name. containerd imports the layout under the latter
+    verbatim and a Docker daemon on the containerd image store looks images up by fully qualified name only, so a
+    short name there loads an image that `docker run` cannot find."""
+    [repo_tag] = repo_tags
+    name, tag = repo_tag.rsplit(":", 1)
+    host = name.split("/", 1)[0] if "/" in name else ""
+    if "." in host or ":" in host or host == "localhost":
+        want = repo_tag
+    elif "/" in name:
+        want = "docker.io/" + repo_tag
+    else:
+        want = "docker.io/library/" + repo_tag
+    if annotations.get("org.opencontainers.image.ref.name") != tag:
+        fail(f"index.json ref.name {annotations.get('org.opencontainers.image.ref.name')}, expected {tag}")
+    if annotations.get("io.containerd.image.name") != want:
+        fail(f"index.json io.containerd.image.name {annotations.get('io.containerd.image.name')}, expected {want}")
+    print(f"image names: {repo_tag} in manifest.json, {want} in index.json: ok")
 
 
 def check_no_access(rules, image_config, contents):
