@@ -339,6 +339,8 @@ public class SecurityServiceImplTest extends ArtifactoryHomeBoundJUnitTest {
     void afterMethod() {
         ArtifactoryContextThreadBinder.unbind();
         ArtifactoryHome.unbind();
+        // setUp() and several tests bind a context; do not leave it for the next class in this fork
+        SecurityContextHolder.clearContext();
     }
 
     @AfterAll

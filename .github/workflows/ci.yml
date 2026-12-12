@@ -29,11 +29,17 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+      # Maven records, per artifact, which repository ID and build context it was downloaded for
+      # (_remote.repositories). For an artifact of the restored cache that was recorded for another one, it asks
+      # the network again: about 1,700 requests in every job, which Maven Central answers with 429 Too Many
+      # Requests on some shared runners, failing the job. Without the record Maven uses the cached file as it is.
+      - name: Use the cached Maven artifacts without asking the network again
+        run: if [ -d ~/.m2/repository ]; then find ~/.m2/repository -name _remote.repositories -delete; fi
       - name: Build and install all modules (checkstyle included, tests skipped)
         run: mvn $MAVEN_ARGS -T 1C -DskipTests install
       - name: Keep the built artifacts for the test jobs
         run: tar -C ~/.m2/repository -cf artifactory-m2.tar org/artifactory
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: artifactory-m2
           path: artifactory-m2.tar
@@ -54,7 +60,10 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
-      - uses: actions/download-artifact@v4
+      # See the build job: no network round trip for artifacts that are already in the restored cache.
+      - name: Use the cached Maven artifacts without asking the network again
+        run: if [ -d ~/.m2/repository ]; then find ~/.m2/repository -name _remote.repositories -delete; fi
+      - uses: actions/download-artifact@v8
         with:
           name: artifactory-m2
       - name: Restore this build's modules into the local Maven repository
@@ -70,7 +79,7 @@ jobs:
         if: always()
         id: report
         run: echo "name=surefire-$(echo '${{ matrix.module }}' | tr '/' '-')" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: ${{ steps.report.outputs.name }}
