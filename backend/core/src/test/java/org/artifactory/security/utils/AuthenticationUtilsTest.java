@@ -5,6 +5,7 @@ import org.jfrog.access.token.JwtAccessToken;
 import org.mockito.Mockito;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.testng.annotations.AfterMethod;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 
@@ -15,6 +16,16 @@ import static org.testng.Assert.assertEquals;
  * @author Alexei Vainshtein
  */
 public class AuthenticationUtilsTest {
+
+    /**
+     * {@link #testIsAccessServiceTokenAuthentication} binds a mock {@link SecurityContext} to the thread. Surefire
+     * reuses the fork, so without this the mock stays for whichever class runs next in it, where every
+     * {@code getContext().setAuthentication(...)} is then silently ignored.
+     */
+    @AfterMethod
+    public void clearSecurityContext() {
+        SecurityContextHolder.clearContext();
+    }
 
     @Test(dataProvider = "providerXrayAuthenticationUser", description = "RTFACT-20177")
     public void testIsXrayAuthenticationUser(String subject, boolean expectedResult) {

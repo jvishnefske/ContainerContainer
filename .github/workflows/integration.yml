@@ -40,6 +40,9 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+      # See ci.yml: no network round trip for artifacts that are already in the restored cache.
+      - name: Use the cached Maven artifacts without asking the network again
+        run: if [ -d ~/.m2/repository ]; then find ~/.m2/repository -name _remote.repositories -delete; fi
       - name: Build the fork's jars
         run: mvn $MAVEN_ARGS -T 1C -DskipTests install
       # run-min-it builds the minimal image with the Nix flake (same pinned action as the nix workflow).
