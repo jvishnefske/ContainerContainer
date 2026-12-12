@@ -125,13 +125,20 @@ BASE="$REG/artifactory"
 say "using $BASE"
 
 if [ -n "${IMAGE_TAR:-}" ]; then
-    docker load -i "$IMAGE_TAR" >/dev/null || { say "docker load $IMAGE_TAR failed"; exit 1; }
+    docker load -i "$IMAGE_TAR" > "$WORK/load.out" || { say "docker load $IMAGE_TAR failed"; exit 1; }
 elif [ "${SKIP_BUILD:-0}" != 1 ]; then
     command -v nix >/dev/null || { say "missing tool: nix (or set IMAGE_TAR / SKIP_BUILD=1)"; exit 1; }
     nix build -L "$ROOT#oci-example" --out-link "$WORK/oci" || { say "nix build .#oci-example failed"; exit 1; }
-    docker load -i "$WORK"/oci/*.oci.tar >/dev/null || { say "docker load failed"; exit 1; }
+    docker load -i "$WORK"/oci/*.oci.tar > "$WORK/load.out" || { say "docker load failed"; exit 1; }
 fi
-docker image inspect "$IMAGE" >/dev/null || { say "no image $IMAGE"; exit 1; }
+say "docker $(docker version --format '{{.Server.Version}}'), storage $(docker info --format '{{.Driver}} {{.DriverStatus}}')"
+docker image inspect "$IMAGE" >/dev/null || {
+    # A load that succeeds and leaves no such image means the daemon stored it under another name: show what it
+    # said and what it has.
+    say "no image $IMAGE; docker load said: $(cat "$WORK/load.out" 2>/dev/null)"
+    docker image ls --no-trunc >&2
+    exit 1
+}
 say "minimal image $(docker image inspect "$IMAGE" --format '{{.Id}}')"
 
 docker volume create "$VOLUME" >/dev/null

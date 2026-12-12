@@ -210,6 +210,10 @@
               "echo-realm.wasm.yaml"
             ];
           };
+          # to-oci.py names the image for the containerd image store the way Docker normalizes a reference.
+          oci-image-name = pkgs.runCommand "check-oci-image-name" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+            python3 -I ${./nix/image/to-oci-test.py} ${./nix/image/to-oci.py} | tee $out
+          '';
           # The structure check must reject an image that carries Access configuration (here ACCESS_URL).
           image-no-access-rejects =
             let
