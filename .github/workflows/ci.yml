@@ -29,6 +29,12 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+      # Maven records, per artifact, which repository ID and build context it was downloaded for
+      # (_remote.repositories). For an artifact of the restored cache that was recorded for another one, it asks
+      # the network again: about 1,700 requests in every job, which Maven Central answers with 429 Too Many
+      # Requests on some shared runners, failing the job. Without the record Maven uses the cached file as it is.
+      - name: Use the cached Maven artifacts without asking the network again
+        run: if [ -d ~/.m2/repository ]; then find ~/.m2/repository -name _remote.repositories -delete; fi
       - name: Build and install all modules (checkstyle included, tests skipped)
         run: mvn $MAVEN_ARGS -T 1C -DskipTests install
       - name: Keep the built artifacts for the test jobs
@@ -54,6 +60,9 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+      # See the build job: no network round trip for artifacts that are already in the restored cache.
+      - name: Use the cached Maven artifacts without asking the network again
+        run: if [ -d ~/.m2/repository ]; then find ~/.m2/repository -name _remote.repositories -delete; fi
       - uses: actions/download-artifact@v4
         with:
           name: artifactory-m2
