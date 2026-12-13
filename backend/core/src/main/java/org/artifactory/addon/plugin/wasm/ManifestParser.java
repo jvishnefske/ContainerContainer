@@ -15,11 +15,19 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.constructor.SafeConstructor;
+import org.yaml.snakeyaml.nodes.CollectionNode;
+import org.yaml.snakeyaml.nodes.MappingNode;
+import org.yaml.snakeyaml.nodes.Node;
+import org.yaml.snakeyaml.nodes.NodeTuple;
+import org.yaml.snakeyaml.nodes.SequenceNode;
 
+import java.io.StringReader;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -110,7 +118,10 @@ public final class ManifestParser {
         }
         Object root;
         try {
+            requireAcyclic(yaml().compose(new StringReader(text)), Collections.newSetFromMap(new IdentityHashMap<>()));
             root = yaml().load(text);
+        } catch (Problem problem) {
+            return new Invalid(problem.getMessage());
         } catch (RuntimeException e) {
             return new Invalid("manifest is not valid YAML: " + firstLine(e.getMessage()));
         }
@@ -131,6 +142,34 @@ public final class ManifestParser {
         options.setCodePointLimit(MAX_MANIFEST_CHARS);
         options.setAllowRecursiveKeys(false);
         return new Yaml(new SafeConstructor(options));
+    }
+
+    /**
+     * Refuses a document with a node that contains itself. YAML allows an alias to an enclosing node
+     * ({@code config: &a [*a]}); such a value has no JSON form, and constructing or converting it recurses until the
+     * stack overflows (hashing a mapping key that contains itself, or writing {@code config} as JSON). Checked on the
+     * composed node graph, before anything is constructed. {@code enclosing} holds, by identity, the collection nodes
+     * that enclose {@code node}. A node shared through aliases is walked once per alias, as construction does too;
+     * with at most {@value #MAX_ALIASES} aliases that stays small.
+     */
+    private static void requireAcyclic(Node node, Set<Node> enclosing) {
+        if (!(node instanceof CollectionNode<?>)) {
+            return;
+        }
+        if (!enclosing.add(node)) {
+            throw new Problem("manifest must not contain a node inside itself (a YAML alias to an enclosing node)");
+        }
+        if (node instanceof MappingNode mapping) {
+            for (NodeTuple tuple : mapping.getValue()) {
+                requireAcyclic(tuple.getKeyNode(), enclosing);
+                requireAcyclic(tuple.getValueNode(), enclosing);
+            }
+        } else {
+            for (Node item : ((SequenceNode) node).getValue()) {
+                requireAcyclic(item, enclosing);
+            }
+        }
+        enclosing.remove(node);
     }
 
     private static WasmManifest manifest(Object root) {

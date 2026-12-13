@@ -1,0 +1,3 @@
+<?xml version="1.0"?>
+<!DOCTYPE a [<!ENTITY v "7.0.0">]>
+<a><versioning><latest><version>&v;</version></latest><release><version>&v;</version></release></versioning></a>

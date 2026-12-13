@@ -124,4 +124,16 @@ class ManifestParserTest {
         }
         assertTrue(invalid(yaml.toString()).contains("not valid YAML"));
     }
+
+    @Test
+    void nodeThatContainsItselfIsInvalid() {
+        // Found by fuzz/ManifestParserFuzzTest: both overflowed the stack (converting config to JSON, and hashing a
+        // mapping key that contains itself while SnakeYAML constructs the document).
+        assertTrue(invalid("abi: 1\nrealms: [{name: r}]\nconfig: &a [*a]\n").contains("inside itself"));
+        assertTrue(invalid("abi: 1\nrealms: [{name: r}]\nconfig: [? {a: &x [b: *x]}]\n").contains("inside itself"));
+        assertTrue(invalid("abi: 1\nrealms: &r [{name: r, hooks: *r}]\n").contains("inside itself"));
+        // A node used twice without enclosing itself is still fine.
+        assertEquals("{\"a\":[1],\"b\":[1]}",
+                valid("abi: 1\nrealms: [{name: r}]\nconfig: {a: &x [1], b: *x}\n").config().json());
+    }
 }

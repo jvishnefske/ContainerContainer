@@ -1,0 +1,16 @@
+<artifactory>
+    <versioning>
+        <latest>
+            <version>2.0.0</version>
+            <revision>3498</revision>
+            <wikiUrl>http://wiki.jfrog.org/confluence/display/RTF</wikiUrl>
+            <downloadUrl>http://www.jfrog.org/download.php</downloadUrl>
+        </latest>
+        <release>
+            <version>2.0.0</version>
+            <revision>3498</revision>
+            <wikiUrl>http://wiki.jfrog.org/confluence/display/RTF</wikiUrl>
+            <downloadUrl>http://www.jfrog.org/download.php</downloadUrl>
+        </release>
+    </versioning>
+</artifactory>

@@ -1,0 +1,1 @@
+{"abi":1,"effects":[{"type":"http_get","url":"https://stub.wasm-it.test:8443/allow","headers":{"Accept":"application/json"}},{"type":"mint_access_token","expires_in":300,"not_after":null}],"state":[1,"x"]}

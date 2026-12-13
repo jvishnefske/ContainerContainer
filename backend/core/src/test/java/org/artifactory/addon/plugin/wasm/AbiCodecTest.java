@@ -223,4 +223,24 @@ class AbiCodecTest {
                 Hook.EXECUTION).contains("at most"));
         assertTrue(malformed("[".repeat(100) + "]".repeat(100), Hook.EXECUTION).contains("JSON"));
     }
+
+    @Test
+    void replyThatIsNotUtf8IsMalformedEvenAfterItsValidTwinWasRead() {
+        // Found by fuzz/AbiCodecFuzzTest: Jackson's byte parser matched "stat\xFFus" to the already seen "status".
+        assertInstanceOf(AbiCodec.Final.class, reply("{\"abi\":1,\"result\":{\"status\":200}}", Hook.EXECUTION));
+        byte[] twin = "{\"abi\":1,\"result\":{\"stat\u00ffus\":204}}".getBytes(StandardCharsets.ISO_8859_1);
+        assertEquals("reply is not valid UTF-8",
+                assertInstanceOf(AbiCodec.Malformed.class, AbiCodec.reply(twin, Hook.EXECUTION)).reason());
+        byte[] withBom = "\uFEFF{\"abi\":1,\"result\":{\"outcome\":\"not_mine\"}}".getBytes(StandardCharsets.UTF_8);
+        assertInstanceOf(AbiCodec.Final.class, AbiCodec.reply(withBom, Hook.REALM_BEARER));
+    }
+
+    @Test
+    void abiThatOnlyWrapsToOneIsMalformed() {
+        // 2^64 + 1 and -(2^64) + 1: JsonNode.asLong() wraps both to 1.
+        assertTrue(malformed("{\"abi\":18446744073709551617,\"result\":{\"outcome\":\"not_mine\"}}",
+                Hook.REALM_BEARER).contains("abi"));
+        assertTrue(malformed("{\"abi\":-18446744073709551615,\"result\":{\"outcome\":\"not_mine\"}}",
+                Hook.REALM_BEARER).contains("abi"));
+    }
 }

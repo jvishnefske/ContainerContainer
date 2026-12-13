@@ -1,0 +1,99 @@
+# Jazzer fuzz tests of the fork's parsers (fuzz/, see fuzz/README.md): every seed is replayed, then each target fuzzes
+# for a bounded time, 60 s on pushes and pull requests and 600 s in the daily run. The generated corpus is cached so the
+# daily runs build on each other; a failing run uploads the crashing inputs and surefire reports.
+# Dependencies resolve only from Maven Central and JFrog's public jfrog-jars repository (.github/maven/settings.xml).
+name: fuzz
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: Seconds to fuzz each target
+        required: false
+        default: '600'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MAVEN_ARGS: -B -s .github/maven/settings.xml --no-transfer-progress
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+      # See ci.yml: no network round trip for artifacts that are already in the restored cache.
+      - name: Use the cached Maven artifacts without asking the network again
+        run: if [ -d ~/.m2/repository ]; then find ~/.m2/repository -name _remote.repositories -delete; fi
+      - name: Build and install the modules under test (tests skipped)
+        run: mvn $MAVEN_ARGS -T 1C -DskipTests install -pl backend/core,storage/db -am
+      - name: Replay every seed (regression mode)
+        run: mvn $MAVEN_ARGS -f fuzz/pom.xml test
+      - name: Restore the generated corpus
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: fuzz/.cifuzz-corpus
+          key: fuzz-corpus-${{ github.run_id }}
+          restore-keys: fuzz-corpus-
+      - name: Fuzz each target
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_SECONDS: ${{ inputs.seconds }}
+        run: |
+          case "$EVENT" in
+            workflow_dispatch) seconds="$INPUT_SECONDS" ;;
+            schedule) seconds=600 ;;
+            *) seconds=60 ;;
+          esac
+          case "$seconds" in
+            ''|*[!0-9]*) echo "seconds must be a whole number, not '$seconds'" >&2; exit 1 ;;
+          esac
+          failed=""
+          for target in \
+              'AbiCodecFuzzTest#reply' \
+              'AbiCodecFuzzTest#envelope' \
+              'ManifestParserFuzzTest#parse' \
+              'ScopeGrammarFuzzTest#parse' \
+              'AqlParserFuzzTest#parse' \
+              'VersionParserFuzzTest#parse' \
+              'SearchQueryTokenizerFuzzTest#tokenize'; do
+            echo "::group::$target (${seconds}s)"
+            if ! JAZZER_FUZZ=1 mvn $MAVEN_ARGS -f fuzz/pom.xml test -Dtest="$target" \
+                -Djazzer.max_duration="${seconds}s"; then
+              failed="$failed $target"
+            fi
+            echo "::endgroup::"
+          done
+          if [ -n "$failed" ]; then
+            echo "findings in:$failed" >&2
+            exit 1
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: fuzz-findings
+          path: |
+            fuzz/src/test/resources/**/crash-*
+            fuzz/src/test/resources/**/timeout-*
+            fuzz/crash-*
+            fuzz/timeout-*
+            fuzz/target/surefire-reports
+          retention-days: 14
