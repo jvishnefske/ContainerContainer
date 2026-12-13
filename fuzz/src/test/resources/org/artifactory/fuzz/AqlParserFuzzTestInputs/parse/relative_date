@@ -1,0 +1,1 @@
+items.find({"created":{"$before":"2mo"}},{"type":"any"}).distinct(true)

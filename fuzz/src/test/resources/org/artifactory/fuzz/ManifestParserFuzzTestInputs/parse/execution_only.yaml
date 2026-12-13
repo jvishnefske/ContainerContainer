@@ -1,0 +1,4 @@
+abi: 1
+executions:
+  - name: ping
+    httpMethod: GET

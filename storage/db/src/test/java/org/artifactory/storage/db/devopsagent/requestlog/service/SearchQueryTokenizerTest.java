@@ -25,6 +25,16 @@ public class SearchQueryTokenizerTest {
                 {"", ""},
                 {null, ""},
                 {"   ", ""},
+                // Each of these used to reach to_tsquery as a syntax error (found by SearchQueryTokenizerFuzzTest).
+                {"a<b", "ab"},
+                {"'quoted", "quoted"},
+                {"it's", "its"},
+                {"trailing\\", "trailing"},
+                {"em\u2003space", "em|space"},
+                {"\u3000", ""},
+                // PostgreSQL rejects a text parameter holding NUL (checked against the fuzz corpus on PostgreSQL 16).
+                {"nul\u0000byte", "nulbyte"},
+                {"\u0000", ""},
         };
     }
 

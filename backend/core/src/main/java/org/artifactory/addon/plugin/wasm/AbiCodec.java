@@ -27,6 +27,11 @@ import org.artifactory.addon.plugin.groovy.RealmResult;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.math.BigInteger;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Iterator;
@@ -45,6 +50,8 @@ import java.util.regex.Pattern;
 /**
  * Encodes envelopes and decodes replies of ABI v1 ({@code plugins/wasm-abi/abi-v1.schema.json}). Pure: bytes and
  * values in, bytes and values out; a reply that does not match the schema is {@link Malformed}, never an exception.
+ *
+ * <p>A reply must be well-formed UTF-8.
  *
  * <p>Replies are read strictly: one JSON object and nothing after it, no duplicate keys, nesting depth at most
  * {@value #MAX_DEPTH}, {@code abi} equal to 1, exactly one of {@code result} and {@code effects}, a result of the
@@ -115,6 +122,7 @@ public final class AbiCodec {
     }
 
     static final int MAX_DEPTH = 64;
+    private static final String BYTE_ORDER_MARK = "\uFEFF";
     private static final int MAX_RESPONSE_HEADER_VALUES = 64;
     private static final int MAX_EFFECT_HEADERS = 64;
 
@@ -321,9 +329,26 @@ public final class AbiCodec {
 
     /** Decodes the module's stdout as the reply to a {@code hook} step. Pure. */
     public static Reply reply(byte[] stdout, Hook hook) {
+        // Decoded strictly here rather than by Jackson's byte parser: that parser matches field names against the
+        // names it has already seen by their raw bytes, padded with 0xFF, so once "status" has been read a later
+        // "stat\xFFus" (not UTF-8) is silently read as "status" too.
+        String text;
+        try {
+            text = StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(stdout))
+                    .toString();
+        } catch (CharacterCodingException e) {
+            return new Malformed("reply is not valid UTF-8");
+        }
+        if (text.startsWith(BYTE_ORDER_MARK)) {
+            // Jackson's byte parser skipped a leading byte order mark; keep accepting it (RFC 8259 section 8.1).
+            text = text.substring(BYTE_ORDER_MARK.length());
+        }
         JsonNode root;
         try {
-            root = JSON.readTree(stdout);
+            root = JSON.readTree(text);
         } catch (IOException | RuntimeException e) {
             return new Malformed("reply is not one JSON value: " + firstLine(e.getMessage()));
         }
@@ -339,7 +364,9 @@ public final class AbiCodec {
             throw new Problem("reply is not a JSON object");
         }
         JsonNode abi = root.get("abi");
-        if (abi == null || !abi.isIntegralNumber() || abi.asLong() != WasmManifest.ABI_VERSION) {
+        // Compared as a BigInteger: asLong() wraps, so 18446744073709551617 (2^64 + 1) would read as 1.
+        if (abi == null || !abi.isIntegralNumber()
+                || !BigInteger.valueOf(WasmManifest.ABI_VERSION).equals(abi.bigIntegerValue())) {
             throw new Problem("reply abi must be " + WasmManifest.ABI_VERSION);
         }
         boolean hasResult = root.has("result");

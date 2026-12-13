@@ -1,0 +1,1 @@
+items.find({"$and":[{"repo":"libs"},{"$or":[{"name":{"$match":"*.jar"}},{"@license":{"$eq":"GPL"}}]}]}).include("name","repo","path").sort({"$desc":["size"]}).offset(1).limit(10)

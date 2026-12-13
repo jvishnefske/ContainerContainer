@@ -1,0 +1,3 @@
+<?xml version="1.0"?>
+<!DOCTYPE a [<!ENTITY ext SYSTEM "http://jazzer.example.com/x">]>
+<a><versioning><latest><version>&ext;</version></latest><release/></versioning></a>

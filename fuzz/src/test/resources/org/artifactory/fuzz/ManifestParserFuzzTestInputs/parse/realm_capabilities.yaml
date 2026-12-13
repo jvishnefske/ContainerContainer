@@ -1,0 +1,9 @@
+abi: 1
+realms:
+  - name: r
+    hooks: [bearer]
+capabilities:
+  httpGet:
+    hosts: ["10.0.0.1:8443", "idp.example.test"]
+limits: {maxSteps: 2}
+config: {a: &x [1, 2.5, true, null, "s"], b: *x, c: !!binary aGk=}
