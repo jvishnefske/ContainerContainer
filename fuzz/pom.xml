@@ -44,7 +44,7 @@
         <artifactory.version>7.161.15</artifactory.version>
         <jazzer.version>0.30.0</jazzer.version>
         <junit.version>5.13.4</junit.version>
-        <!-- Regression mode (no JAZZER_FUZZ) replays the seeds only; with JAZZER_FUZZ=1 one target fuzzes this long. -->
+        <!-- Without JAZZER_FUZZ the seeds are only replayed; with JAZZER_FUZZ=1 one target fuzzes this long. -->
         <jazzer.max_duration>60s</jazzer.max_duration>
         <!-- Classes Jazzer instruments for coverage feedback. Its default covers only class directories, which would
              leave out the code under test: it comes from the artifactory-core and artifactory-storage-db jars. -->
@@ -57,6 +57,17 @@
                 <groupId>org.junit</groupId>
                 <artifactId>junit-bom</artifactId>
                 <version>${junit.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <!-- The versions and exclusions the main build manages (in artifactory-parent and the parent POMs above
+                 it). Without a parent, only this POM's own management applies to the transitive dependencies of
+                 the jars under test, and Maven goes looking for versions the main build never uses. Imported after
+                 junit-bom, so JUnit stays at the version Jazzer needs. -->
+            <dependency>
+                <groupId>org.artifactory</groupId>
+                <artifactId>artifactory-parent</artifactId>
+                <version>${artifactory.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
