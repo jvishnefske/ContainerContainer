@@ -22,13 +22,13 @@ import org.artifactory.storage.db.devopsagent.errorcatalog.dao.ErrorCatalogTempl
 import org.artifactory.storage.db.devopsagent.errorcatalog.entity.RawEventRow;
 import org.artifactory.storage.db.devopsagent.errorcatalog.entity.TemplateRow;
 import org.artifactory.storage.db.devopsagent.errorcatalog.model.AgenticSearchCriteria;
+import org.artifactory.storage.db.devopsagent.errorcatalog.model.ErrorCatalogTsquery;
 import org.artifactory.storage.db.devopsagent.errorcatalog.model.KeysetCursor;
 import org.jfrog.storage.DbType;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashSet;
 import java.util.List;
@@ -62,9 +62,9 @@ public class ErrorCatalogRestServiceImpl implements ErrorCatalogRestService {
 
     private static final Set<String> ALLOWED_SEVERITIES = Set.of("WARN", "ERROR");
 
-    // PG tsquery metacharacters stripped from each token before composing the to_tsquery argument.
-    // Agents may send free-form prose; trimming these defends against unintended parse failures.
-    private static final char[] TSQUERY_METACHARACTERS = {'&', '|', '!', '(', ')', ':', '*', '<', '>'};
+    // Upper bound on search terms. PG's to_tsquery and the match recurse once per operator, so a long enough chain of
+    // terms exceeds max_stack_depth (about 16,000 terms at the default 2 MB on PostgreSQL 16) and fails the query.
+    static final int SEARCH_TERMS_CAP = 500;
 
     private static final String SEARCH_METRIC_NAME = "error_catalog_api.search_total";
     private static final String EVENTS_METRIC_NAME = "error_catalog_api.fetch_events_total";
@@ -401,47 +401,15 @@ public class ErrorCatalogRestServiceImpl implements ErrorCatalogRestService {
         return Math.min(requestedOffset, MAX_OFFSET);
     }
 
+    // Free-form agent prose becomes to_tsquery input only through ErrorCatalogTsquery, which strips every character
+    // tsquery syntax gives a meaning to; null means no text search.
     static String buildTsquery(String search, boolean matchAll) {
-        if (search == null || search.isBlank()) {
-            return null;
+        List<String> terms = ErrorCatalogTsquery.terms(search);
+        if (terms.size() > SEARCH_TERMS_CAP) {
+            throw new BadRequestException(
+                    "'search' must contain at most " + SEARCH_TERMS_CAP + " terms (got: " + terms.size() + ")");
         }
-        String[] rawTokens = search.trim().split("\\s+");
-        List<String> sanitized = new ArrayList<>(rawTokens.length);
-        for (String raw : rawTokens) {
-            String stripped = stripMetacharacters(raw);
-            if (!stripped.isEmpty()) {
-                sanitized.add(stripped);
-            }
-        }
-        if (sanitized.isEmpty()) {
-            return null;
-        }
-        return String.join(matchAll ? " & " : " | ", sanitized);
-    }
-
-    private static String stripMetacharacters(String token) {
-        StringBuilder sb = new StringBuilder(token.length());
-        for (int i = 0; i < token.length(); i++) {
-            char c = token.charAt(i);
-            if (!isTsqueryMetacharacter(c)) {
-                sb.append(c);
-            }
-        }
-        return sb.toString();
-    }
-
-    private static boolean isTsqueryMetacharacter(char c) {
-        for (char meta : TSQUERY_METACHARACTERS) {
-            if (c == meta) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    // Test hook — array reference rather than the collection so callers can compare via assertArrayEquals.
-    static char[] tsqueryMetacharacters() {
-        return Arrays.copyOf(TSQUERY_METACHARACTERS, TSQUERY_METACHARACTERS.length);
+        return ErrorCatalogTsquery.join(terms, matchAll);
     }
 
     static Set<String> allowedSeverities() {

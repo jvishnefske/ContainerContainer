@@ -34,6 +34,7 @@ import org.artifactory.storage.db.devopsagent.errorcatalog.dao.ErrorCatalogTempl
 import org.artifactory.storage.db.devopsagent.errorcatalog.entity.RawEventRow;
 import org.artifactory.storage.db.devopsagent.errorcatalog.entity.TemplateRow;
 import org.artifactory.storage.db.devopsagent.errorcatalog.model.AgenticSearchCriteria;
+import org.artifactory.storage.db.devopsagent.errorcatalog.model.ErrorCatalogTsquery;
 import org.artifactory.storage.db.devopsagent.errorcatalog.model.KeysetCursor;
 import org.artifactory.test.ArtifactoryHomeBoundJUnitTest;
 import org.jfrog.storage.DbType;
@@ -54,6 +55,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -461,20 +463,72 @@ public class ErrorCatalogRestServiceImplTest extends ArtifactoryHomeBoundJUnitTe
 
     @Test
     public void tsqueryMetacharactersAreTheDocumentedSet() {
-        char[] meta = ErrorCatalogRestServiceImpl.tsqueryMetacharacters();
+        char[] meta = ErrorCatalogTsquery.metacharacters();
         List<Character> list = new ArrayList<>();
         for (char c : meta) {
             list.add(c);
         }
-        assertTrue(list.contains('&'));
-        assertTrue(list.contains('|'));
-        assertTrue(list.contains('!'));
-        assertTrue(list.contains('('));
-        assertTrue(list.contains(')'));
-        assertTrue(list.contains(':'));
-        assertTrue(list.contains('*'));
-        assertTrue(list.contains('<'));
-        assertTrue(list.contains('>'));
+        assertEquals(List.of('&', '|', '!', '(', ')', ':', '*', '<', '>', '\'', '\\', '\u0000'), list);
+    }
+
+    // Each input below made to_tsquery('english', ?) fail before the fix (checked on PostgreSQL 16): an open quote,
+    // a dangling escape, two words joined by a Unicode space, or a NUL, which PostgreSQL rejects in any text value.
+
+    @Test
+    public void buildTsqueryStripsSingleQuote() {
+        assertEquals("its & Bobs", ErrorCatalogRestServiceImpl.buildTsquery("it's 'Bob's'", true));
+        assertNull(ErrorCatalogRestServiceImpl.buildTsquery("' '' '''", false));
+    }
+
+    @Test
+    public void buildTsqueryStripsBackslash() {
+        assertEquals("CWindows | path", ErrorCatalogRestServiceImpl.buildTsquery("C:\\Windows path\\", false));
+        assertNull(ErrorCatalogRestServiceImpl.buildTsquery("\\ \\\\", true));
+    }
+
+    @Test
+    public void buildTsqueryStripsNul() {
+        assertEquals("checksum & mismatch",
+                ErrorCatalogRestServiceImpl.buildTsquery("check\u0000sum mismatch\u0000", true));
+        assertNull(ErrorCatalogRestServiceImpl.buildTsquery("\u0000", false));
+    }
+
+    @Test
+    public void buildTsquerySplitsOnUnicodeWhitespace() {
+        // U+2003 EM SPACE, U+3000 IDEOGRAPHIC SPACE, U+2028 LINE SEPARATOR, U+1680 OGHAM SPACE MARK.
+        assertEquals("checksum | mismatch | on | upload | now",
+                ErrorCatalogRestServiceImpl.buildTsquery(
+                        "checksum\u2003mismatch\u3000on\u2028upload\u1680now", false));
+        assertNull(ErrorCatalogRestServiceImpl.buildTsquery("\u2003\u3000\u2028", true));
+    }
+
+    @Test
+    public void buildTsqueryEmptyAndAllMetacharacterInputMeanNoTextSearch() {
+        assertNull(ErrorCatalogRestServiceImpl.buildTsquery("", true));
+        assertNull(ErrorCatalogRestServiceImpl.buildTsquery(new String(ErrorCatalogTsquery.metacharacters()), true));
+        assertNull(ErrorCatalogRestServiceImpl.buildTsquery("&|!():*<>'\\\u0000 \u2003 :* '\\'", false));
+    }
+
+    @Test
+    public void buildTsqueryCapsTheNumberOfTerms() {
+        String atCap = "w ".repeat(ErrorCatalogRestServiceImpl.SEARCH_TERMS_CAP);
+        assertEquals(ErrorCatalogRestServiceImpl.SEARCH_TERMS_CAP,
+                ErrorCatalogRestServiceImpl.buildTsquery(atCap, true).split(" & ").length);
+        // Words of metacharacters only are not terms, so they do not count.
+        assertNotNull(ErrorCatalogRestServiceImpl.buildTsquery(atCap + "& | ' \\", true));
+        BadRequestException ex = assertThrows(BadRequestException.class,
+                () -> ErrorCatalogRestServiceImpl.buildTsquery(atCap + "w", false));
+        assertTrue(ex.getMessage().startsWith("'search'"));
+    }
+
+    @Test
+    public void searchWithTooManyTermsIsCountedAsBadRequest() {
+        ErrorCatalogSearchRequest req = new ErrorCatalogSearchRequest(null, null, null, null,
+                null, null, null, null, null, null,
+                "w ".repeat(ErrorCatalogRestServiceImpl.SEARCH_TERMS_CAP + 1), false, 1000, 0);
+        assertThrows(BadRequestException.class, () -> service.search(req));
+        assertEquals(1.0, counterCount("bad_request"));
+        verify(templatesDao, never()).searchTemplates(any(), anyInt(), anyInt());
     }
 
     // ============================================================

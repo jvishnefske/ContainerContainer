@@ -74,7 +74,8 @@ jobs:
               'ScopeGrammarFuzzTest#parse' \
               'AqlParserFuzzTest#parse' \
               'VersionParserFuzzTest#parse' \
-              'SearchQueryTokenizerFuzzTest#tokenize'; do
+              'SearchQueryTokenizerFuzzTest#tokenize' \
+              'ErrorCatalogTsqueryFuzzTest#build'; do
             echo "::group::$target (${seconds}s)"
             if ! JAZZER_FUZZ=1 mvn $MAVEN_ARGS -f fuzz/pom.xml test -Dtest="$target" \
                 -Djazzer.max_duration="${seconds}s"; then

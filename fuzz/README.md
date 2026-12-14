@@ -12,6 +12,7 @@ read untrusted text. Each test checks oracles, not only that nothing throws.
 | `AqlParserFuzzTest#parse` | an AQL query (`POST /api/search/aql`) | a result or `AqlParserException`, nothing else |
 | `VersionParserFuzzTest#parse` | the version-info XML fetched from the network | only the documented exceptions; Jazzer's sanitizers report any external entity, DTD or file access |
 | `SearchQueryTokenizerFuzzTest#tokenize` | the request-log `search` parameter | equals the documented algorithm; no operand carries tsquery syntax or NUL (each such character was checked to break `to_tsquery` on PostgreSQL 16) |
+| `ErrorCatalogTsqueryFuzzTest#build` | the error-catalog `search` parameter | the terms equal the documented algorithm; no term carries whitespace, tsquery syntax (`& \| ! ( ) : * < > ' \`) or NUL; the `to_tsquery` argument is null exactly when no term survives and splits back into the terms |
 
 Seeds are in `src/test/resources/org/artifactory/fuzz/<Test>Inputs/<method>/`. Jazzer writes the corpus it grows to
 `.cifuzz-corpus/` (ignored by git) and a crashing input next to the seeds, where it then runs as a regression test.
