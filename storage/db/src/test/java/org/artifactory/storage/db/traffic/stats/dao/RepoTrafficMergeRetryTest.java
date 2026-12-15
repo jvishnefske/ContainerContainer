@@ -22,6 +22,7 @@ import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertSame;
 import static org.testng.Assert.assertThrows;
 import static org.testng.Assert.assertTrue;
+import static org.testng.Assert.expectThrows;
 
 /**
  * {@link AbstractRepoTrafficStatsDao#additiveMerge} runs a merge again when it lost a lock race. Found by
@@ -85,7 +86,7 @@ public class RepoTrafficMergeRetryTest {
         ArtifactoryJdbcHelper jdbcHelper = mock(ArtifactoryJdbcHelper.class);
         when(jdbcHelper.executeUpdate(anyString(), any(Object[].class))).thenThrow(LOCK_TIMEOUT);
 
-        StorageException failure = assertThrows(StorageException.class,
+        StorageException failure = expectThrows(StorageException.class,
                 () -> dao(jdbcHelper, false).additiveMerge(entity));
 
         assertSame(failure.getCause(), LOCK_TIMEOUT);
