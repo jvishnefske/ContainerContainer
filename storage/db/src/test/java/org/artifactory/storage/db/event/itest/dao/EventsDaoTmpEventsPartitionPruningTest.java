@@ -69,7 +69,7 @@ public class EventsDaoTmpEventsPartitionPruningTest extends PostgresOnlyDbTest {
 
     /**
      * The schema created by {@link DbBaseTest#springTestContextPrepareTestInstance()} uses the
-     * <em>base</em> {@code postgresql.sql} DDL, where {@code node_events_tmp} is a plain (non-partitioned)
+     * <em>base</em> PostgreSQL DDL ({@code ddl/schema.sql}), where {@code node_events_tmp} is a plain (non-partitioned)
      * table. Production's partitioned layout is produced by the v182 converter (creates the partitions)
      * and then v273 (drops the redundant {@code *_idx_time_id} unique indexes and widens each partition
      * PK to {@code (timestamp, tmp_event_id)}). Apply both once per class so all assertions exercise the

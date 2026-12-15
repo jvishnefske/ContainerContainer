@@ -34,6 +34,7 @@ import org.artifactory.storage.db.itest.DbTestUtils;
 import org.artifactory.storage.db.itest.UniqueJvmForkTestIdentifier;
 import org.artifactory.storage.db.upgrades.external.itest.ExternalConversionScriptTest;
 import org.artifactory.storage.db.util.ArtifactoryDbVersionUtil;
+import org.artifactory.storage.db.util.DialectSql;
 import org.artifactory.storage.db.version.ArtifactoryDBVersion;
 import org.artifactory.version.ArtifactoryServiceVersionProvider;
 import org.artifactory.version.CompoundVersionDetails;
@@ -65,6 +66,7 @@ import org.testng.annotations.Test;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.URL;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -110,10 +112,21 @@ public abstract class UpgradeBaseTest extends AbstractTestNGSpringContextTests {
 
     private ArtifactoryUniqueFolderHomeBoundTest artifactoryHomeBoundTest;
 
+    /**
+     * The schema of an earlier version: one file for every database ({@code ddl/schema.sql}, see {@link DialectSql}),
+     * or one file per database for the snapshots that still keep that layout.
+     */
     protected static InputStream getPreviousDbSchemaSql(String previousVersion, DbType dbType) {
+        String ddl = "/upgrades/" + previousVersion + "/ddl/";
+        if (UpgradeBaseTest.class.getResource(ddl + "schema.sql") != null) {
+            try {
+                return DialectSql.open(ddl + "schema.sql", dbType);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
         String dbConfigDir = DbUtils.getDbTypeNameForSqlResources(dbType);
-        return ResourceUtils.getResource(
-                "/upgrades/" + previousVersion + "/ddl/" + dbConfigDir + "/" + dbConfigDir + ".sql");
+        return ResourceUtils.getResource(ddl + dbConfigDir + "/" + dbConfigDir + ".sql");
     }
 
     private static InputStream getPreviousImportSql(String previousVersion, String dataFileName) {

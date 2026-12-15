@@ -3,6 +3,7 @@ package org.artifactory.storage.db.init;
 import com.google.common.util.concurrent.MoreExecutors;
 import org.artifactory.common.config.db.ArtifactoryDbProperties;
 import org.artifactory.common.home.ArtifactoryHome;
+import org.artifactory.storage.db.util.DialectSql;
 import org.jfrog.common.ExecutionUtils;
 import org.jfrog.common.ResourceUtils;
 import org.jfrog.storage.DbType;
@@ -128,13 +129,7 @@ public class DbInitializationManager {
     }
 
     private InputStream getDbSchemaSql() throws IOException {
-        String dbTypeName = DbUtils.getDbTypeNameForSqlResources(dbProperties.getDbType());
-        String resourcePath = PATH_DELIMITER + dbTypeName + PATH_DELIMITER + dbTypeName + ".sql";
-        InputStream resource = ResourceUtils.getResource(resourcePath);
-        if (resource == null) {
-            throw new IOException("Database DDL resource not found at: '" + resourcePath + "'");
-        }
-        return resource;
+        return DialectSql.open(DialectSql.ARTIFACTORY_SCHEMA, dbProperties.getDbType());
     }
 
     private void initDbLockSchemaIfNeeded() throws SQLException, IOException {
