@@ -8,11 +8,18 @@
 # flavour switch, which the image does not use) is left out.
 #
 # rules.json (written by nix/image/webapp.nix):
-#   forkJar      regex (full match) naming the fork's own jars; they go to <fork-out>
+#   forkJar      {prefix, suffix}: a jar whose name starts with prefix and ends with suffix is one of the fork's
+#                own jars; they go to <fork-out>
 #   drop         jar file names left out of the image; each must exist in the WAR, so a stale rule fails
 #   uiJar        the jar whose web UI static assets are stripped
 #   uiPrefixes   entry name prefixes removed from uiJar (the Angular UI, images and micro-frontends)
-#   nativeKeep   regexes (search); a native library entry (.so .dll .dylib .jnilib .a) is kept only if one matches
+#   nativeKeep   {dirs, suffixes}: a native library entry (.so .dll .dylib .jnilib .a) is kept only if it is under
+#                one of dirs (at the start of the name or after a '/') or its name ends with one of suffixes
+#
+# The rules are plain strings matched with startswith/endswith/in, never compiled as regular expressions.
+#
+# Every path argument must resolve inside /nix/store or the working directory (the build sandbox); anything else
+# is refused, so a stray argument cannot make the script read or write elsewhere.
 #
 # Every other jar is rewritten with the same entries in the same order but STORED (uncompressed), so the zstd
 # layer compression sees the raw class files and compresses them far better than deflate-inside-zstd. Entry
@@ -29,6 +36,26 @@ import zipfile
 
 NATIVE = re.compile(r"\.(so|dll|dylib|jnilib|a)$")
 SIGNATURE = re.compile(r"^META-INF/[^/]+\.(SF|RSA|DSA|EC)$")
+NIX_STORE = "/nix/store"
+
+
+def confined(path):
+    """path resolved, if it lies inside /nix/store or the working directory; exits otherwise."""
+    full = os.path.realpath(path)
+    build = os.path.realpath(os.getcwd())
+    if not (full.startswith(NIX_STORE + os.sep) or full.startswith(build + os.sep)):
+        sys.exit(f"refusing {path!r}: {full} is outside {NIX_STORE} and {build}")
+    return full
+
+
+def is_fork_jar(name, fork_jar):
+    prefix, suffix = fork_jar["prefix"], fork_jar["suffix"]
+    return len(name) >= len(prefix) + len(suffix) and name.startswith(prefix) and name.endswith(suffix)
+
+
+def native_kept(name, native_keep):
+    in_dir = any(name.startswith(d) or ("/" + d) in name for d in native_keep["dirs"])
+    return in_dir or any(name.endswith(s) for s in native_keep["suffixes"])
 
 
 def is_signed(names):
@@ -38,7 +65,7 @@ def is_signed(names):
 def keep_entry(name, ui_prefixes, native_keep):
     if any(name.startswith(p) for p in ui_prefixes):
         return False
-    if NATIVE.search(name) and not any(r.search(name) for r in native_keep):
+    if NATIVE.search(name) and not native_kept(name, native_keep):
         return False
     return True
 
@@ -61,11 +88,12 @@ def rewrite(src, dst, ui_prefixes, native_keep):
 
 
 def main(war, rules_file, fork_out, third_out):
+    war, rules_file, fork_out, third_out = (confined(p) for p in (war, rules_file, fork_out, third_out))
     with open(rules_file) as f:
         rules = json.load(f)
-    fork_jar = re.compile(rules["forkJar"])
+    fork_jar = rules["forkJar"]
     drop = set(rules["drop"])
-    native_keep = [re.compile(r) for r in rules["nativeKeep"]]
+    native_keep = rules["nativeKeep"]
     lib = os.path.join(war, "WEB-INF", "lib")
     jars = sorted(n for n in os.listdir(lib) if n.endswith(".jar") and os.path.isfile(os.path.join(lib, n)))
     for other in sorted(set(os.listdir(lib)) - set(jars)):
@@ -87,7 +115,7 @@ def main(war, rules_file, fork_out, third_out):
             print(f"dropped {jar}")
             continue
         src = os.path.join(lib, jar)
-        is_fork = bool(fork_jar.fullmatch(jar))
+        is_fork = is_fork_jar(jar, fork_jar)
         forks += is_fork
         dst = os.path.join(fork_out, "WEB-INF", "lib", jar) if is_fork else os.path.join(third_out, jar)
         with zipfile.ZipFile(src) as z:

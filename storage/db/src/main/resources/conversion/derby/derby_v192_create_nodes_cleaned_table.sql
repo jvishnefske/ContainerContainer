@@ -7,7 +7,7 @@ CREATE TABLE nodes_cleaned
     node_path       VARCHAR(1024)      NOT NULL,
     node_name       VARCHAR(255)       NOT NULL,
     bin_length      BIGINT             NOT NULL,
-    sha1            CHAR(40)           NOT NULL,
+    sha1            VARCHAR(40)           NOT NULL,
     status          SMALLINT           NOT NULL,
     lead_artifact   SMALLINT DEFAULT 0 NOT NULL,
     package_name    VARCHAR(255),

@@ -246,7 +246,10 @@ let
 in
 pkgs.runCommand "${name}-${tag}-oci"
   {
-    nativeBuildInputs = [ pkgs.python3 ];
+    nativeBuildInputs = [
+      pkgs.python3
+      pkgs.zstd
+    ];
     passthru = {
       inherit stream fileName;
       imageName = name;
@@ -266,8 +269,7 @@ pkgs.runCommand "${name}-${tag}-oci"
   }
   ''
     mkdir -p "$out"
-    ${stream} > "$TMPDIR/docker-archive.tar"
-    python3 -I ${./image/to-oci.py} "$TMPDIR/docker-archive.tar" "$out/${fileName}" "$out/layers.tsv" \
-      ${pkgs.zstd}/bin/zstd ${toString zstdLevel}
+    ${stream} > docker-archive.tar
+    python3 -I ${./image/to-oci.py} docker-archive.tar "$out/${fileName}" "$out/layers.tsv" ${toString zstdLevel}
     cat "$out/layers.tsv"
   ''

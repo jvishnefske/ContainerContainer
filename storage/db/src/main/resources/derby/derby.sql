@@ -5,17 +5,17 @@ CREATE TABLE unique_ids (
 );
 
 CREATE TABLE binaries (
-  sha1       CHAR(40) NOT NULL,
-  md5        CHAR(32) NOT NULL,
+  sha1       VARCHAR(40) NOT NULL,
+  md5        VARCHAR(32) NOT NULL,
   bin_length BIGINT   NOT NULL,
-  sha256     CHAR(64) NOT NULL,
+  sha256     VARCHAR(64) NOT NULL,
   CONSTRAINT binaries_pk PRIMARY KEY (sha1)
 );
 CREATE UNIQUE INDEX binaries_md5_idx ON binaries (md5);
 CREATE INDEX binaries_sha256_idx ON binaries (sha256);
 
 CREATE TABLE binary_blobs (
-  sha1 CHAR(40) NOT NULL,
+  sha1 VARCHAR(40) NOT NULL,
   data BLOB,
   CONSTRAINT binary_blobs_pk PRIMARY KEY (sha1)
 );
@@ -33,12 +33,12 @@ CREATE TABLE nodes (
   modified_by         VARCHAR(64),
   updated             BIGINT,
   bin_length          BIGINT,
-  sha1_actual         CHAR(40),
+  sha1_actual         VARCHAR(40),
   sha1_original       VARCHAR(1024),
-  md5_actual          CHAR(32),
+  md5_actual          VARCHAR(32),
   md5_original        VARCHAR(1024),
-  sha256              CHAR(64),
-  repo_path_checksum  CHAR(40),
+  sha256              VARCHAR(64),
+  repo_path_checksum  VARCHAR(40),
   CONSTRAINT nodes_pk PRIMARY KEY (node_id),
   CONSTRAINT nodes_binaries_fk FOREIGN KEY (sha1_actual) REFERENCES binaries (sha1)
 );
@@ -66,7 +66,7 @@ CREATE TABLE node_meta_infos (
   node_id           BIGINT NOT NULL,
   props_modified    BIGINT,
   props_modified_by VARCHAR(64),
-  props_md5         CHAR(32),
+  props_md5         VARCHAR(32),
   CONSTRAINT node_meta_infos_pk PRIMARY KEY (node_id),
   CONSTRAINT node_meta_infos_nodes_fk FOREIGN KEY (node_id) REFERENCES nodes (node_id)
 );
@@ -102,7 +102,7 @@ CREATE TABLE stats_remote (
 );
 
 CREATE TABLE indexed_archives (
-  archive_sha1        CHAR(40) NOT NULL,
+  archive_sha1        VARCHAR(40) NOT NULL,
   indexed_archives_id BIGINT   NOT NULL,
   CONSTRAINT indexed_archives_pk PRIMARY KEY (archive_sha1),
   CONSTRAINT indexed_archives_id_uq UNIQUE (indexed_archives_id),
@@ -171,8 +171,8 @@ CREATE TABLE storage_events (
     event_id   BIGINT      NOT NULL,
     timestamp  BIGINT      NOT NULL,
     event_type SMALLINT    NOT NULL,
-    sha1       CHAR(40)    NOT NULL,
-    sha256     CHAR(64)    NOT NULL,
+    sha1       VARCHAR(40)    NOT NULL,
+    sha256     VARCHAR(64)    NOT NULL,
     bin_length BIGINT      NOT NULL,
     data       VARCHAR(1024),
     CONSTRAINT storage_events_pk PRIMARY KEY (event_id)
@@ -268,8 +268,8 @@ CREATE TABLE build_artifacts (
   module_id     BIGINT        NOT NULL,
   artifact_name VARCHAR(1024) NOT NULL,
   artifact_type VARCHAR(64),
-  sha1          CHAR(40),
-  md5           CHAR(32),
+  sha1          VARCHAR(40),
+  md5           VARCHAR(32),
   CONSTRAINT build_artifacts_pk PRIMARY KEY (artifact_id),
   CONSTRAINT build_artifacts_modules_fk FOREIGN KEY (module_id) REFERENCES build_modules (module_id)
 );
@@ -283,8 +283,8 @@ CREATE TABLE build_dependencies (
   dependency_name_id VARCHAR(1024) NOT NULL,
   dependency_scopes  VARCHAR(4000),
   dependency_type    VARCHAR(64),
-  sha1               CHAR(40),
-  md5                CHAR(32),
+  sha1               VARCHAR(40),
+  md5                VARCHAR(32),
   CONSTRAINT build_dependencies_pk PRIMARY KEY (dependency_id),
   CONSTRAINT build_dependencies_modules_fk FOREIGN KEY (module_id) REFERENCES build_modules (module_id)
 );
@@ -408,7 +408,7 @@ CREATE TABLE trusted_keys (
 CREATE UNIQUE INDEX trusted_keys_alias ON trusted_keys (alias);
 
 CREATE TABLE UI_SESSION (
-	SESSION_ID CHAR(36),
+	SESSION_ID VARCHAR(36),
 	CREATION_TIME BIGINT NOT NULL,
 	LAST_ACCESS_TIME BIGINT NOT NULL,
 	MAX_INACTIVE_INTERVAL INT NOT NULL,
@@ -419,7 +419,7 @@ CREATE TABLE UI_SESSION (
 CREATE INDEX UI_SESSION_IX1 ON UI_SESSION (LAST_ACCESS_TIME);
 
 CREATE TABLE UI_SESSION_ATTRIBUTES (
-	SESSION_ID CHAR(36),
+	SESSION_ID VARCHAR(36),
 	ATTRIBUTE_NAME VARCHAR(200),
 	ATTRIBUTE_BYTES BLOB,
 	CONSTRAINT UI_SESSION_ATTRIBUTES_PK PRIMARY KEY (SESSION_ID, ATTRIBUTE_NAME),
@@ -430,8 +430,8 @@ CREATE INDEX UI_SESSION_ATTRIBUTES_IX1 ON UI_SESSION_ATTRIBUTES (SESSION_ID);
 
 CREATE TABLE UI_SESSION_V2
 (
-    PRIMARY_ID            CHAR(36) NOT NULL,
-    SESSION_ID            CHAR(36) NOT NULL,
+    PRIMARY_ID            VARCHAR(36) NOT NULL,
+    SESSION_ID            VARCHAR(36) NOT NULL,
     CREATION_TIME         BIGINT   NOT NULL,
     LAST_ACCESS_TIME      BIGINT   NOT NULL,
     MAX_INACTIVE_INTERVAL INT      NOT NULL,
@@ -444,7 +444,7 @@ CREATE INDEX UI_SESSION_V2_IX1 ON UI_SESSION_V2 (LAST_ACCESS_TIME);
 
 CREATE TABLE UI_SESSION_V2_ATTRIBUTES
 (
-    SESSION_PRIMARY_ID CHAR(36) NOT NULL,
+    SESSION_PRIMARY_ID VARCHAR(36) NOT NULL,
     ATTRIBUTE_NAME     VARCHAR(200),
     ATTRIBUTE_BYTES    BLOB,
     CONSTRAINT UI_SESSION_V2_ATTRIBUTES_PK PRIMARY KEY (SESSION_PRIMARY_ID, ATTRIBUTE_NAME),
@@ -656,7 +656,7 @@ CREATE TABLE nodes_cleaned
     node_path       VARCHAR(1024)      NOT NULL,
     node_name       VARCHAR(255)       NOT NULL,
     bin_length      BIGINT             NOT NULL,
-    sha1            CHAR(40)           NOT NULL,
+    sha1            VARCHAR(40)           NOT NULL,
     status          SMALLINT           NOT NULL,
     lead_artifact   SMALLINT DEFAULT 0 NOT NULL,
     package_name    VARCHAR(255),
@@ -675,7 +675,7 @@ CREATE TABLE storage_multipart_uploads
     temp_path     VARCHAR(255) NOT NULL,
     status        VARCHAR(20)  NOT NULL,
     modified_date BIGINT       NOT NULL,
-    data          CLOB(2048),
+    data          VARCHAR(2048),
     CONSTRAINT storage_multipart_uploads_pk PRIMARY KEY (upload_id)
 );
 CREATE INDEX storage_mpu_created_date_idx ON storage_multipart_uploads (created_date);
@@ -919,7 +919,7 @@ CREATE INDEX idx_history_status ON repo_migrations_history(migration_status);
 CREATE TABLE error_catalog_templates
 (
     id                  BIGINT       NOT NULL GENERATED ALWAYS AS IDENTITY (START WITH 1, INCREMENT BY 1),
-    signature_hash      CHAR(64)     NOT NULL,
+    signature_hash      VARCHAR(64)     NOT NULL,
     severity            VARCHAR(8)   NOT NULL,
     logger_class        VARCHAR(512) NOT NULL,
     exception_class     VARCHAR(512),

@@ -56,14 +56,14 @@ create index NAME_VERSION_STATUS_IDX
 
 create table BINARIES
 (
-    SHA1 CHAR(40) not null
+    SHA1 VARCHAR(40) not null
         constraint BINARIES_PK
             primary key,
-    MD5 CHAR(32) not null
+    MD5 VARCHAR(32) not null
         constraint BINARIES_MD5_IDX
             unique,
     BIN_LENGTH BIGINT not null,
-    SHA256 CHAR(64) not null
+    SHA256 VARCHAR(64) not null
 );
 
 create index BINARIES_SHA256_IDX
@@ -71,7 +71,7 @@ create index BINARIES_SHA256_IDX
 
 create table BINARY_BLOBS
 (
-    SHA1 CHAR(40) not null
+    SHA1 VARCHAR(40) not null
         constraint BINARY_BLOBS_PK
             primary key,
     DATA BLOB
@@ -116,8 +116,8 @@ create table BUILD_ARTIFACTS
             references BUILD_MODULES,
     ARTIFACT_NAME VARCHAR(1024) not null,
     ARTIFACT_TYPE VARCHAR(64),
-    SHA1 CHAR(40),
-    MD5 CHAR(32)
+    SHA1 VARCHAR(40),
+    MD5 VARCHAR(32)
 );
 
 create index BUILD_ARTIFACTS_MD5_IDX
@@ -137,8 +137,8 @@ create table BUILD_DEPENDENCIES
     DEPENDENCY_NAME_ID VARCHAR(1024) not null,
     DEPENDENCY_SCOPES VARCHAR(1024),
     DEPENDENCY_TYPE VARCHAR(64),
-    SHA1 CHAR(40),
-    MD5 CHAR(32)
+    SHA1 VARCHAR(40),
+    MD5 VARCHAR(32)
 );
 
 create index BUILD_DEPENDENCIES_MD5_IDX
@@ -236,7 +236,7 @@ create index DISTRIBUTED_LOCKS_OWNER_THREAD
 
 create table INDEXED_ARCHIVES
 (
-    ARCHIVE_SHA1 CHAR(40) not null
+    ARCHIVE_SHA1 VARCHAR(40) not null
         constraint INDEXED_ARCHIVES_PK
             primary key
         constraint INDEXED_ARCHIVES_BINARIES_FK
@@ -266,7 +266,7 @@ create table MASTER_KEY_STATUS
         unique,
     STATUS VARCHAR(16) not null,
     SET_BY_NODE_ID VARCHAR(64) not null,
-    KID CHAR(64) not null
+    KID VARCHAR(64) not null
         constraint KID_PK
             primary key,
     EXPIRES BIGINT not null
@@ -306,14 +306,14 @@ create table NODES
     MODIFIED_BY VARCHAR(64),
     UPDATED BIGINT,
     BIN_LENGTH BIGINT,
-    SHA1_ACTUAL CHAR(40)
+    SHA1_ACTUAL VARCHAR(40)
         constraint NODES_BINARIES_FK
             references BINARIES,
     SHA1_ORIGINAL VARCHAR(1024),
-    MD5_ACTUAL CHAR(32),
+    MD5_ACTUAL VARCHAR(32),
     MD5_ORIGINAL VARCHAR(1024),
-    SHA256 CHAR(64),
-    REPO_PATH_CHECKSUM CHAR(40),
+    SHA256 VARCHAR(64),
+    REPO_PATH_CHECKSUM VARCHAR(40),
     constraint NODES_REPO_PATH_NAME_IDX
         unique (REPO, NODE_PATH, NODE_NAME)
 );

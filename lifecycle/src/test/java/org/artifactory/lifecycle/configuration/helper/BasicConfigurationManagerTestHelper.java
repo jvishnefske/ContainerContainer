@@ -168,7 +168,7 @@ public class BasicConfigurationManagerTestHelper {
                     "            unique_key     SMALLINT      NOT NULL," +
                     "            status            VARCHAR(16)   NOT NULL," +
                     "    set_modified_by   VARCHAR(64)   NOT NULL," +
-                    "    kid               CHAR(64)      NOT NULL," +
+                    "    kid               VARCHAR(64)   NOT NULL," +
                     "    expires           BIGINT        NOT NULL," +
                     "    CONSTRAINT kid_pk PRIMARY KEY (kid)," +
                     "    CONSTRAINT unique_key UNIQUE (unique_key))");

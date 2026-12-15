@@ -26,24 +26,33 @@
   hostPlatform,
 }:
 let
+  # A native library entry (.so .dll .dylib .jnilib .a) is kept only if it sits under one of nativeKeep.dirs
+  # (at the start of the entry name or after a '/') or its name ends with one of nativeKeep.suffixes.
   nativeKeep =
     {
-      x86_64 = [
-        "(^|/)linux/amd64/"
-        "(^|/)linux/x86_64/"
-        "(^|/)linux-x86-64/"
-        "_linux_x86_64\\.so$"
-      ];
-      aarch64 = [
-        "(^|/)linux/aarch64/"
-        "(^|/)linux-aarch64/"
-        "_linux_aarch_64\\.so$"
-      ];
+      x86_64 = {
+        dirs = [
+          "linux/amd64/"
+          "linux/x86_64/"
+          "linux-x86-64/"
+        ];
+        suffixes = [ "_linux_x86_64.so" ];
+      };
+      aarch64 = {
+        dirs = [
+          "linux/aarch64/"
+          "linux-aarch64/"
+        ];
+        suffixes = [ "_linux_aarch_64.so" ];
+      };
     }
     .${hostPlatform.parsed.cpu.name}
       or (throw "minimal image: unsupported CPU ${hostPlatform.parsed.cpu.name}");
   rules = builtins.toJSON {
-    forkJar = "artifactory-.*-${lib.escapeRegex srcVersion}\\.jar";
+    forkJar = {
+      prefix = "artifactory-";
+      suffix = "-${srcVersion}.jar";
+    };
     drop = [
       "ojdbc8-23.26.2.0.0.jar"
       "rds-2.46.17.jar"

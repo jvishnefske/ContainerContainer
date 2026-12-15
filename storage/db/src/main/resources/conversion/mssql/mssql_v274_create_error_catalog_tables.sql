@@ -1,7 +1,7 @@
 CREATE TABLE error_catalog_templates
 (
     id                  BIGINT         IDENTITY(1,1) NOT NULL,
-    signature_hash      CHAR(64)       NOT NULL,
+    signature_hash      VARCHAR(64)       NOT NULL,
     severity            VARCHAR(8)     NOT NULL,
     logger_class        VARCHAR(512)   NOT NULL,
     exception_class     VARCHAR(512),

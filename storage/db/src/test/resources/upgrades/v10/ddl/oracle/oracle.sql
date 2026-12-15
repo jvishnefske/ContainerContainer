@@ -52,11 +52,11 @@ create table artifactory_servers
 
 create table binaries
 (
-    sha1       char(40)   not null
+    sha1       varchar2(40)   not null
         primary key,
-    md5        char(32)   not null,
+    md5        varchar2(32)   not null,
     bin_length number(19) not null,
-    sha256     char(64)   not null,
+    sha256     varchar2(64)   not null,
     constraint binaries_md5_idx
         unique (md5)
 );
@@ -66,7 +66,7 @@ create index binaries_sha256_idx
 
 create table binary_blobs
 (
-    sha1 char(40) not null
+    sha1 varchar2(40) not null
         primary key,
     data blob     null
 );
@@ -112,8 +112,8 @@ create table build_artifacts
     module_id     number(19)     not null,
     artifact_name varchar2(1024) not null,
     artifact_type varchar2(64)   null,
-    sha1          char(40)       null,
-    md5           char(32)       null,
+    sha1          varchar2(40)       null,
+    md5           varchar2(32)       null,
     constraint build_artifacts_modules_fk
         foreign key (module_id) references build_modules (module_id)
 );
@@ -135,8 +135,8 @@ create table build_dependencies
     dependency_name_id varchar2(1024) not null,
     dependency_scopes  varchar2(1024) null,
     dependency_type    varchar2(64)   null,
-    sha1               char(40)       null,
-    md5                char(32)       null,
+    sha1               varchar2(40)       null,
+    md5                varchar2(32)       null,
     constraint build_dependencies_modules_fk
         foreign key (module_id) references build_modules (module_id)
 );
@@ -239,7 +239,7 @@ create index distributed_locks_owner_thread
 
 create table indexed_archives
 (
-    archive_sha1        char(40)   not null
+    archive_sha1        varchar2(40)   not null
         primary key,
     indexed_archives_id number(19) not null,
     constraint indexed_archives_id_uq
@@ -270,10 +270,10 @@ create index indexed_entries_path_idx
 
 create table master_key_status
 (
-    is_unique_key  char(1)      not null,
+    is_unique_key  varchar2(1)      not null,
     status         varchar2(16) not null,
     set_by_node_id varchar2(64) not null,
-    kid            char(64)     not null
+    kid            varchar2(64)     not null
         primary key,
     expires        number(19)   not null,
     constraint unique_key
@@ -326,12 +326,12 @@ create table nodes
     modified_by        varchar2(64)   null,
     updated            number(19)     null,
     bin_length         number(19)     null,
-    sha1_actual        char(40)       null,
+    sha1_actual        varchar2(40)       null,
     sha1_original      varchar2(1024) null,
-    md5_actual         char(32)       null,
+    md5_actual         varchar2(32)       null,
     md5_original       varchar2(1024) null,
-    sha256             char(64)       null,
-    repo_path_checksum char(40)       null,
+    sha256             varchar2(64)       null,
+    repo_path_checksum varchar2(40)       null,
     constraint nodes_binaries_fk
         foreign key (sha1_actual) references binaries (sha1)
 );

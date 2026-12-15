@@ -94,12 +94,16 @@ probes:
     timeoutSeconds: 10
     failureThreshold: 3
 
+# Java's temp dir, the logs and the data all live on the var volume (persistence), so the container's own writable
+# layer only holds a few small files; the ephemeral-storage limit stops a runaway writer from filling the node.
 resources:
   requests:
     cpu: 500m
     memory: 2Gi
+    ephemeral-storage: 256Mi
   limits:
     memory: 3Gi
+    ephemeral-storage: 2Gi
 
 terminationGracePeriodSeconds: 120
 podAnnotations: {}

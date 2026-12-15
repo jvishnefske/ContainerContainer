@@ -7,7 +7,7 @@ CREATE TABLE nodes_cleaned
     node_path       VARCHAR(1024) NOT NULL,
     node_name       VARCHAR(255)  NOT NULL,
     bin_length      NUMBER(19, 0) NOT NULL,
-    sha1            CHAR(40)      NOT NULL,
+    sha1            VARCHAR2(40)      NOT NULL,
     status          NUMBER(19, 0) NOT NULL,
     lead_artifact   NUMBER(1, 0) DEFAULT 0 NOT NULL,
     package_name    VARCHAR(255),

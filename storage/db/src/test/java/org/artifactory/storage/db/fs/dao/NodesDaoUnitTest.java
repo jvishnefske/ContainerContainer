@@ -23,8 +23,11 @@ import org.mockito.ArgumentMatchers;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
 
+import java.sql.Connection;
+import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -37,8 +40,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -489,6 +494,93 @@ class NodesDaoUnitTest extends ArtifactoryHomeBoundJUnitTest {
         when(dbProperties.getDbType()).thenReturn(dbType);
         jdbcHelper = mock(ArtifactoryJdbcHelper.class);
         return new NodesDao(jdbcHelper, dbProperties);
+    }
+
+    @Test
+    void findReferencedSha1s_castsToVarcharForVarcharColumn() throws SQLException {
+        assertSha1Cast(DbType.POSTGRESQL, false, "?::varchar(40)[]");
+        assertSha1Cast(DbType.MSSQL, false, "CAST(j.sha1 AS VARCHAR(40))");
+        assertSha1Cast(DbType.MSSQL, false, "WITH (sha1 VARCHAR(40) '$')");
+        assertSha1Cast(DbType.ORACLE, false, "CAST(j.sha1 AS VARCHAR2(40))");
+        assertSha1Cast(DbType.DERBY, false, "(CAST(? AS VARCHAR(40)))");
+    }
+
+    @Test
+    void findReferencedSha1s_castsToCharForLegacyCharColumn() throws SQLException {
+        assertSha1Cast(DbType.POSTGRESQL, true, "?::char(40)[]");
+        assertSha1Cast(DbType.MSSQL, true, "CAST(j.sha1 AS CHAR(40))");
+        assertSha1Cast(DbType.MSSQL, true, "WITH (sha1 CHAR(40) '$')");
+        assertSha1Cast(DbType.ORACLE, true, "CAST(j.sha1 AS CHAR(40))");
+        assertSha1Cast(DbType.DERBY, true, "(CAST(? AS CHAR(40)))");
+    }
+
+    @Test
+    void findReferencedSha1s_assumesVarcharWhenColumnTypeUnknown() throws SQLException {
+        // The mocked jdbcHelper has no data source, so the metadata read fails.
+        ResultSet rs = mock(ResultSet.class);
+        when(rs.next()).thenReturn(false);
+        when(jdbcHelper.executeSelect(anyString(), any(Object[].class))).thenReturn(rs);
+
+        nodesDao.findReferencedSha1s(List.of(SHA1_A));
+
+        ArgumentCaptor<String> queryCaptor = ArgumentCaptor.forClass(String.class);
+        verify(jdbcHelper).executeSelect(queryCaptor.capture(), any(Object[].class));
+        assertTrue(queryCaptor.getValue().contains("?::varchar(40)[]"), queryCaptor.getValue());
+    }
+
+    @Test
+    void isFixedWidthCharType_onlyCharAndNchar() {
+        assertTrue(NodesDao.isFixedWidthCharType(Types.CHAR));
+        assertTrue(NodesDao.isFixedWidthCharType(Types.NCHAR));
+        assertFalse(NodesDao.isFixedWidthCharType(Types.VARCHAR));
+        assertFalse(NodesDao.isFixedWidthCharType(Types.NVARCHAR));
+        assertFalse(NodesDao.isFixedWidthCharType(Types.LONGVARCHAR));
+        assertFalse(NodesDao.isFixedWidthCharType(Types.CLOB));
+    }
+
+    @Test
+    void isFixedWidthCharColumn_readsJdbcDataType() throws SQLException {
+        assertTrue(NodesDao.isFixedWidthCharColumn(connectionWithColumnType(Types.CHAR), DbType.POSTGRESQL,
+                "nodes", "sha1_actual"));
+        assertFalse(NodesDao.isFixedWidthCharColumn(connectionWithColumnType(Types.VARCHAR), DbType.POSTGRESQL,
+                "nodes", "sha1_actual"));
+    }
+
+    @Test
+    void isFixedWidthCharColumn_missingColumnThrows() throws SQLException {
+        Connection conn = connectionWithColumnType(null);
+        assertThrows(SQLException.class,
+                () -> NodesDao.isFixedWidthCharColumn(conn, DbType.POSTGRESQL, "nodes", "sha1_actual"));
+    }
+
+    private Connection connectionWithColumnType(Integer jdbcType) throws SQLException {
+        ResultSet columns = mock(ResultSet.class);
+        when(columns.next()).thenReturn(jdbcType != null);
+        if (jdbcType != null) {
+            when(columns.getInt(5)).thenReturn(jdbcType);
+        }
+        DatabaseMetaData metadata = mock(DatabaseMetaData.class);
+        when(metadata.getColumns(any(), any(), any(), any())).thenReturn(columns);
+        Connection conn = mock(Connection.class);
+        when(conn.getMetaData()).thenReturn(metadata);
+        return conn;
+    }
+
+    private void assertSha1Cast(DbType dbType, boolean fixedWidthColumn, String expected) throws SQLException {
+        ArtifactoryDbProperties props = mock(ArtifactoryDbProperties.class);
+        when(props.getDbType()).thenReturn(dbType);
+        ArtifactoryJdbcHelper helper = mock(ArtifactoryJdbcHelper.class);
+        NodesDao dao = spy(new NodesDao(helper, props));
+        doReturn(fixedWidthColumn).when(dao).sha1ColumnIsFixedWidth();
+        ResultSet rs = mock(ResultSet.class);
+        when(rs.next()).thenReturn(false);
+        when(helper.executeSelect(anyString(), any(Object[].class))).thenReturn(rs);
+
+        dao.findReferencedSha1s(List.of(SHA1_A, SHA1_B));
+
+        ArgumentCaptor<String> queryCaptor = ArgumentCaptor.forClass(String.class);
+        verify(helper).executeSelect(queryCaptor.capture(), any(Object[].class));
+        assertTrue(queryCaptor.getValue().contains(expected), dbType + ": " + queryCaptor.getValue());
     }
 
     private static IQueryBuilder queryBuilderFor(DbType type) {
