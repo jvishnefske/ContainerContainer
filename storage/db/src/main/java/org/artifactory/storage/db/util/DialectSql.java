@@ -132,11 +132,23 @@ public final class DialectSql {
     }
 
     static String readResource(String resource) throws IOException {
-        try (InputStream in = ResourceUtils.getResource(resource)) {
-            if (in == null) {
-                throw new IOException("SQL resource not found at: '" + resource + "'");
-            }
+        try (InputStream in = resourceStream(resource)) {
             return new String(in.readAllBytes(), StandardCharsets.UTF_8);
         }
+    }
+
+    /** ResourceUtils reports a missing resource as an IllegalArgumentException (or, when mocked, null). */
+    private static InputStream resourceStream(String resource) throws IOException {
+        String missing = "SQL resource not found at: '" + resource + "'";
+        InputStream in;
+        try {
+            in = ResourceUtils.getResource(resource);
+        } catch (IllegalArgumentException e) {
+            throw new IOException(missing, e);
+        }
+        if (in == null) {
+            throw new IOException(missing);
+        }
+        return in;
     }
 }
