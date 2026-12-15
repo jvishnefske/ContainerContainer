@@ -18,8 +18,7 @@ public class V145ToV146AddIndexToLocalRepoKeyColumnBinariesTaskTableTest extends
     @Override
     protected void springTestContextPrepareTestInstance() throws Exception {
         super.springTestContextPrepareTestInstance();
-        dropExistingObjectsWithRetryIfNeeded();
-        executeSqlStream(getPreviousDbSchemaSql("v204", dbProperties.getDbType()));
+        loadPartialSchema("v204");
     }
 
     @Test

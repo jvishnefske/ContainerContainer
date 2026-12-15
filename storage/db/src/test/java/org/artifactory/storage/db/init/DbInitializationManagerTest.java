@@ -26,6 +26,7 @@ import java.io.InputStream;
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 import java.sql.SQLException;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
@@ -376,7 +377,15 @@ class DbInitializationManagerTest {
         setupConnectionMocks(dbType);
         setupSchemaExistsMock(schemaExists);
         setupTableExistsMock(blockingLocksTableExists);
-        setupResourceMocks(DbUtils.getDbTypeNameForSqlResources(dbType));
+        setupResourceMocks(sqlResourceName(dbType));
+    }
+
+    /**
+     * The SQL resource name of {@code dbType}, as {@link DbUtils#getDbTypeNameForSqlResources} gives it. Written out
+     * because DbUtils is mocked here: calling it would return null, and the schema is rendered for a known database.
+     */
+    private static String sqlResourceName(DbType dbType) {
+        return dbType == DbType.MARIADB ? "mysql" : dbType.name().toLowerCase(Locale.ROOT);
     }
 
     private void setupConnectionMocks(DbType dbType) throws SQLException {

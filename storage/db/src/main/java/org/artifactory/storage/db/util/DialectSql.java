@@ -1,5 +1,6 @@
 package org.artifactory.storage.db.util;
 
+import org.jfrog.common.ResourceUtils;
 import org.jfrog.storage.DbType;
 import org.jfrog.storage.util.DbUtils;
 
@@ -131,7 +132,7 @@ public final class DialectSql {
     }
 
     static String readResource(String resource) throws IOException {
-        try (InputStream in = DialectSql.class.getResourceAsStream(resource)) {
+        try (InputStream in = ResourceUtils.getResource(resource)) {
             if (in == null) {
                 throw new IOException("SQL resource not found at: '" + resource + "'");
             }

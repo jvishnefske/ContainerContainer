@@ -111,6 +111,7 @@ public abstract class UpgradeBaseTest extends AbstractTestNGSpringContextTests {
     protected ArtifactoryDbProperties dbProperties;
 
     private ArtifactoryUniqueFolderHomeBoundTest artifactoryHomeBoundTest;
+    private boolean partialSchemaLoaded;
 
     /**
      * The schema of an earlier version: one file for every database ({@code ddl/schema.sql}, see {@link DialectSql}),
@@ -305,6 +306,25 @@ public abstract class UpgradeBaseTest extends AbstractTestNGSpringContextTests {
         executeSqlStream(getPreviousDbSchemaSql("v10", dbProperties.getDbType()));
         executeSqlStream(getPreviousImportSql("v10", "builds"));
         executeSqlStream(getPreviousImportSql("v10", "nodes"));
+    }
+
+    /**
+     * Replaces the schema with an earlier version's snapshot that holds only some tables (such as
+     * {@code upgrades/v204}, which keeps the tables its tests use). Those tables are dropped again after the class,
+     * because the next class finds the schema missing and creates the full schema over them.
+     */
+    protected void loadPartialSchema(String previousVersion) throws IOException, SQLException {
+        dropExistingObjectsWithRetryIfNeeded();
+        partialSchemaLoaded = true;
+        executeSqlStream(getPreviousDbSchemaSql(previousVersion, dbProperties.getDbType()));
+    }
+
+    @AfterClass(alwaysRun = true)
+    public void dropPartialSchema() throws IOException, SQLException {
+        if (partialSchemaLoaded) {
+            partialSchemaLoaded = false;
+            dropExistingObjectsWithRetryIfNeeded();
+        }
     }
 
     protected void dropExistingObjectsWithRetryIfNeeded() throws SQLException, IOException {
