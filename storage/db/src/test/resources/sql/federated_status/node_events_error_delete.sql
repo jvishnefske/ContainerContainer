@@ -1,11 +1,7 @@
 delete
 from node_events_errors
-where error_id in (
-    1,
-    2);
+where event_id = 1;
 
 delete
 from node_events
-where event_id in (
-    1,
-    2);
+where event_id = 1;

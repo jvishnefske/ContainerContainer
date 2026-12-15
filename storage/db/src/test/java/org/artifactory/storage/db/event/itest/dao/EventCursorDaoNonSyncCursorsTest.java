@@ -5,7 +5,7 @@ import org.artifactory.storage.db.itest.DbBaseTest;
 import org.artifactory.storage.event.cursor.RawMirrorStatusInfo;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.testng.Assert;
-import org.testng.annotations.AfterMethod;
+import org.testng.annotations.AfterClass;
 import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
@@ -26,11 +26,18 @@ public class EventCursorDaoNonSyncCursorsTest extends DbBaseTest {
     }
 
 
-    @AfterMethod
-    @Override
-    public void unbindArtifactoryHome() {
-        importSql("/sql/federated_status/non_sync_cursors_delete.sql");
-        artifactoryHomeBoundTest.unbindArtifactoryHome();
+    /**
+     * Removes the rows {@link #setup()} inserted. The rows are loaded once per class and every test reads them, so
+     * they are deleted once, after the last test.
+     */
+    @AfterClass(alwaysRun = true)
+    public void deleteFixtureRows() {
+        artifactoryHomeBoundTest.bindArtifactoryHome();
+        try {
+            importSql("/sql/federated_status/non_sync_cursors_delete.sql");
+        } finally {
+            artifactoryHomeBoundTest.unbindArtifactoryHome();
+        }
     }
 
     @Test

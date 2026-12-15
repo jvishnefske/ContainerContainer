@@ -9,7 +9,8 @@ where operator_id in (
     'hint-not-null-federated_replicationhttp://docker.for.mac.localhost:10102/artifactory/hint-not-null-cursor',
     'no-match-federated_replicationhttp://docker.for.mac.localhost:10102/artifactory/no-match-cursor',
     'events-after-federated_replicationhttp://docker.for.mac.localhost:10102/artifactory/events-after-cursor',
-    'out-of-sync-federated_replicationhttp://docker.for.mac.localhost:10103/artifactory/out-of-sync-cursor');
+    'out-of-sync-federated_replicationhttp://docker.for.mac.localhost:10103/artifactory/out-of-sync-cursor',
+    'fed2-federated_replicationhttp://docker.for.mac.localhost:10105/artifactory/fed2-cursor');
 
 
 delete
@@ -27,4 +28,7 @@ where event_id in (
     10,
     11,
     12,
-    13);
+    13,
+    14,
+    15,
+    16);
