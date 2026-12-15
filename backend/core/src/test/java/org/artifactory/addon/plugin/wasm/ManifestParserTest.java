@@ -107,6 +107,9 @@ class ManifestParserTest {
                 new String[] {"abi: 1\nexecutions: [{name: e}]\nlimits: {maxSteps: '4'}", "must be an integer"},
                 new String[] {"abi: 1\nabi: 1\nexecutions: [{name: e}]", "not valid YAML"},
                 new String[] {"abi: 1\nexecutions: [{name: e}]\nconfig: !!java.io.File /etc", "not valid YAML"},
+                new String[] {"abi: 1\nexecutions: [{name: e}]\nconfig: {n: .inf}", "must be finite"},
+                new String[] {"abi: 1\nexecutions: [{name: e}]\nconfig: [.nan]", "must be finite"},
+                new String[] {"abi: 1\nexecutions: [{name: e}]\nconfig: [-1.0e+999]", "must be finite"},
                 new String[] {"- a\n- b", "must be a mapping"});
         for (String[] c : cases) {
             String reason = invalid(c[0]);

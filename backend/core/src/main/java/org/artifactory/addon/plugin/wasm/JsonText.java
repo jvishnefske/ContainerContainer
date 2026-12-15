@@ -14,6 +14,8 @@ package org.artifactory.addon.plugin.wasm;
 import com.fasterxml.jackson.databind.JsonNode;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.Objects;
 
 /**
@@ -31,9 +33,34 @@ public record JsonText(String json) {
         Objects.requireNonNull(json, "json");
     }
 
-    /** @return the compact text of {@code node}; {@link #NULL} for a missing node */
+    /**
+     * @return the compact text of {@code node}; {@link #NULL} for a missing node
+     * @throws IllegalArgumentException if {@code node} holds a number that is not finite. JSON has no text for
+     *                                  infinity or NaN: Jackson would write the string {@code "Infinity"}, so a number
+     *                                  that overflowed a double (such as {@code 1e999}) would come back as a string.
+     */
     public static JsonText of(JsonNode node) {
-        return node == null || node.isMissingNode() ? NULL : new JsonText(node.toString());
+        if (node == null || node.isMissingNode()) {
+            return NULL;
+        }
+        requireFiniteNumbers(node);
+        return new JsonText(node.toString());
+    }
+
+    /** Walks the tree without recursion, so its depth cannot overflow the stack. */
+    private static void requireFiniteNumbers(JsonNode root) {
+        Deque<JsonNode> pending = new ArrayDeque<>();
+        pending.push(root);
+        while (!pending.isEmpty()) {
+            JsonNode node = pending.pop();
+            if (node.isFloatingPointNumber() && !Double.isFinite(node.doubleValue())) {
+                throw new IllegalArgumentException("number " + node.doubleValue() + " has no JSON text (a number "
+                        + "must be finite, within the range of a double)");
+            }
+            if (node.isContainerNode()) {
+                node.forEach(pending::push);
+            }
+        }
     }
 
     /** @return the size of the UTF-8 encoding, the measure of the state cap */
