@@ -257,12 +257,17 @@ pub fn parse_envelope(value: &Value) -> Result<Envelope, Malformed> {
     })
 }
 
+/// The one password the echo realm accepts for `username`: `echo:<username>`.
+pub fn echo_password(username: &str) -> String {
+    format!("echo:{username}")
+}
+
 /// Decides a step for a validated envelope.
 pub fn decide_envelope(envelope: &Envelope) -> Action {
     match &envelope.hook {
         Hook::Bearer(request) => decide_bearer(envelope, request),
         Hook::Authenticate(request) => {
-            let result = if request.password == format!("echo:{}", request.username) {
+            let result = if request.password == echo_password(&request.username) {
                 authenticated(&request.username, &envelope.config, None)
             } else {
                 not_mine()
@@ -687,7 +692,8 @@ mod tests {
 
     #[test]
     fn authenticate_password_rule() {
-        let request = json!({"realm": "echo", "username": "dave", "password": "echo:dave"});
+        let request =
+            json!({"realm": "echo", "username": "dave", "password": echo_password("dave")});
         let r = result(decide(Some(&envelope(
             "realm.authenticate",
             request,
@@ -700,7 +706,8 @@ mod tests {
             json!({"outcome": "authenticated", "username": "dave", "groups": ["readers"],
                    "jit": true, "expires_at": null})
         );
-        let request = json!({"realm": "echo", "username": "dave", "password": "echo:eve"});
+        let request =
+            json!({"realm": "echo", "username": "dave", "password": echo_password("eve")});
         let r = result(decide(Some(&envelope(
             "realm.authenticate",
             request,
@@ -856,7 +863,8 @@ mod tests {
 
     #[test]
     fn log_line_never_contains_secrets() {
-        let request = json!({"realm": "echo", "username": "dave", "password": "echo:dave"});
+        let request =
+            json!({"realm": "echo", "username": "dave", "password": echo_password("dave")});
         let line = log_line(Some(&envelope(
             "realm.authenticate",
             request,

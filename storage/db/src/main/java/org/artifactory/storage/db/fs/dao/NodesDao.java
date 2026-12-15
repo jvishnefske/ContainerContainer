@@ -60,8 +60,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 
 import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.DatabaseMetaData;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Types;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -72,6 +75,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -1423,6 +1427,15 @@ public class NodesDao extends BaseDao {
     private static final Pattern SHA1_PATTERN = Pattern.compile("^[a-fA-F0-9]{40}$");
 
     /**
+     * Whether nodes.sha1_actual is a blank-padded CHAR column. Databases created before checksum columns moved to
+     * VARCHAR keep CHAR(40) until a DBA alters them; fresh schemas use VARCHAR(40). The sha1 batch lookup casts its
+     * values to the column's own type, so PostgreSQL keeps using the column index in both cases (a bpchar column
+     * compared with varchar values is compared as text, which no index on the column serves). Unknown until the
+     * first lookup reads the database metadata; a failed read is retried on the next lookup.
+     */
+    private volatile Boolean sha1ColumnFixedWidth;
+
+    /**
      * Finds SHA1s still referenced in nodes (excluding auto-trashcan).
      * Uses per-DB optimized queries. Failed batches are logged and skipped.
      *
@@ -1529,8 +1542,72 @@ public class NodesDao extends BaseDao {
         };
     }
 
+    /**
+     * True if nodes.sha1_actual is a fixed-width CHAR column (see {@link #sha1ColumnFixedWidth}).
+     * Falls back to the current schema's VARCHAR when the metadata cannot be read.
+     */
+    boolean sha1ColumnIsFixedWidth() {
+        Boolean known = sha1ColumnFixedWidth;
+        if (known == null) {
+            known = readSha1ColumnFixedWidth();
+            if (known == null) {
+                return false;
+            }
+            sha1ColumnFixedWidth = known;
+        }
+        return known;
+    }
+
+    private Boolean readSha1ColumnFixedWidth() {
+        AtomicReference<Boolean> fixedWidth = new AtomicReference<>();
+        try {
+            DbUtils.doWithConnection(jdbcHelper,
+                    conn -> fixedWidth.set(isFixedWidthCharColumn(conn, dbProperties.getDbType(), "nodes",
+                            "sha1_actual")));
+        } catch (Exception e) {
+            log.warn("Can't determine the type of nodes.sha1_actual, assuming VARCHAR: {}", e.getMessage());
+            log.debug("", e);
+        }
+        return fixedWidth.get();
+    }
+
+    /**
+     * Whether {@code table.column} is a CHAR or NCHAR column, as the JDBC metadata reports it.
+     *
+     * @throws SQLException if the column does not exist or the metadata cannot be read
+     */
+    static boolean isFixedWidthCharColumn(Connection conn, DbType dbType, String table, String column)
+            throws SQLException {
+        DatabaseMetaData metadata = conn.getMetaData();
+        try (ResultSet rs = metadata.getColumns(DbUtils.getActiveCatalog(conn, dbType),
+                DbUtils.getActiveSchema(conn, dbType), DbUtils.normalizedName(table, metadata),
+                DbUtils.normalizedName(column, metadata))) {
+            if (!rs.next()) {
+                throw new SQLException("Column " + table + "." + column + " not found in the database metadata");
+            }
+            // Column 5 of DatabaseMetaData.getColumns is DATA_TYPE, a java.sql.Types constant.
+            return isFixedWidthCharType(rs.getInt(5));
+        }
+    }
+
+    static boolean isFixedWidthCharType(int jdbcType) {
+        return jdbcType == Types.CHAR || jdbcType == Types.NCHAR;
+    }
+
+    /** The SQL type (with length) the sha1 values are cast to, matching nodes.sha1_actual. */
+    private String sha1CastType(DbType dbType) {
+        if (sha1ColumnIsFixedWidth()) {
+            return dbType == DbType.POSTGRESQL ? "char(40)" : "CHAR(40)";
+        }
+        return switch (dbType) {
+            case POSTGRESQL -> "varchar(40)";
+            case ORACLE -> "VARCHAR2(40)";
+            default -> "VARCHAR(40)";
+        };
+    }
+
     private String buildPostgresQuery() {
-        return "SELECT v.sha1 FROM unnest(?::char(40)[]) AS v(sha1) WHERE EXISTS (" +
+        return "SELECT v.sha1 FROM unnest(?::" + sha1CastType(DbType.POSTGRESQL) + "[]) AS v(sha1) WHERE EXISTS (" +
                 "SELECT 1 FROM nodes n WHERE n.sha1_actual = v.sha1 " + "AND n.repo <> ?)";
     }
 
@@ -1549,20 +1626,23 @@ public class NodesDao extends BaseDao {
     }
 
     private String buildMssqlQuery() {
-        return "SELECT j.sha1 FROM OPENJSON(?) " + "WITH (sha1 CHAR(40) '$') AS j " + "WHERE EXISTS (" +
-                "SELECT 1 FROM nodes n " + "WHERE n.sha1_actual = " + "CAST(j.sha1 AS CHAR(40)) " + "AND n.repo <> ?)";
+        String type = sha1CastType(DbType.MSSQL);
+        return "SELECT j.sha1 FROM OPENJSON(?) " + "WITH (sha1 " + type + " '$') AS j " + "WHERE EXISTS (" +
+                "SELECT 1 FROM nodes n " + "WHERE n.sha1_actual = " + "CAST(j.sha1 AS " + type + ") " +
+                "AND n.repo <> ?)";
     }
 
     private String buildOracleQuery() {
         return "SELECT j.sha1 FROM JSON_TABLE(" + "?, '$[*]' COLUMNS " + "(sha1 VARCHAR2(40) PATH '$')" +
                 ") j WHERE EXISTS (" + "SELECT 1 FROM nodes n " + "WHERE n.sha1_actual = " +
-                "CAST(j.sha1 AS CHAR(40)) " + "AND n.repo <> ?)";
+                "CAST(j.sha1 AS " + sha1CastType(DbType.ORACLE) + ") " + "AND n.repo <> ?)";
     }
 
     private String buildDerbyQuery(int sha1Count) {
+        String valueRow = "(CAST(? AS " + sha1CastType(DbType.DERBY) + "))";
         List<String> valueRows = new ArrayList<>(sha1Count);
         for (int i = 0; i < sha1Count; i++) {
-            valueRows.add("(CAST(? AS CHAR(40)))");
+            valueRows.add(valueRow);
         }
         return "SELECT v.sha1 FROM " + "(VALUES " + String.join(",", valueRows) + ") AS v(sha1) WHERE EXISTS (" +
                 "SELECT 1 FROM nodes n " + "WHERE n.sha1_actual = v.sha1 " + "AND n.repo <> ?)";

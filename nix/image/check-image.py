@@ -23,9 +23,12 @@
 # application/vnd.oci.image.layer.v1.tar+zstd, the config's diff_ids are the sha256 of the uncompressed layers, and
 # docker's manifest.json names the same config and layers, and index.json names the image by its tag and its fully
 # qualified reference. Prints a summary and exits non-zero on the first failure.
+#
+# Both arguments must resolve inside /nix/store or the working directory (the build sandbox).
 import hashlib
 import io
 import json
+import os
 import re
 import subprocess
 import sys
@@ -33,6 +36,16 @@ import tarfile
 import zipfile
 
 ZSTD_LAYER = "application/vnd.oci.image.layer.v1.tar+zstd"
+NIX_STORE = "/nix/store"
+
+
+def confined(path):
+    """path resolved, if it lies inside /nix/store or the working directory; exits otherwise."""
+    full = os.path.realpath(path)
+    build = os.path.realpath(os.getcwd())
+    if not (full.startswith(NIX_STORE + os.sep) or full.startswith(build + os.sep)):
+        sys.exit(f"refusing {path!r}: {full} is outside {NIX_STORE} and {build}")
+    return full
 
 
 def fail(msg):
@@ -40,6 +53,7 @@ def fail(msg):
 
 
 def main(archive, expect_file):
+    archive, expect_file = confined(archive), confined(expect_file)
     with open(expect_file) as f:
         expect = json.load(f)
     with tarfile.open(archive) as t:

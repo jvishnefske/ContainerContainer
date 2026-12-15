@@ -16,8 +16,7 @@ public class V95UpgradeNodeEventsTmpEventIdIdxTest extends UpgradeBaseTest {
     @Override
     protected void springTestContextPrepareTestInstance() throws Exception {
         super.springTestContextPrepareTestInstance();
-        dropExistingObjectsWithRetryIfNeeded();
-        executeSqlStream(getPreviousDbSchemaSql("v204", dbProperties.getDbType()));
+        loadPartialSchema("v204");
     }
 
     @Test

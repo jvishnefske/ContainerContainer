@@ -179,11 +179,15 @@ class AbiCodecFuzzTest {
         return new String(text.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8);
     }
 
-    /** A config or state value as the host holds it: parsed JSON kept as {@link JsonText}, else JSON null. */
+    /**
+     * A config or state value as the host holds it: parsed JSON kept as {@link JsonText}, else JSON null. The host
+     * never holds a number beyond the range of a double (JsonText refuses one, and so the manifest and the reply that
+     * carried it are refused), so such input counts as unusable here too.
+     */
     private static JsonText jsonText(String text) {
         try {
             return JsonText.of(STRICT.readTree(wellFormed(text)));
-        } catch (IOException e) {
+        } catch (IOException | IllegalArgumentException e) {
             return JsonText.NULL;
         }
     }

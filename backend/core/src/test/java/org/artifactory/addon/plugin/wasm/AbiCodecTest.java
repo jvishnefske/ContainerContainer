@@ -243,4 +243,20 @@ class AbiCodecTest {
         assertTrue(malformed("{\"abi\":-18446744073709551615,\"result\":{\"outcome\":\"not_mine\"}}",
                 Hook.REALM_BEARER).contains("abi"));
     }
+
+    @Test
+    void stateWithANumberBeyondADoubleIsMalformed() {
+        // Found by fuzz/AbiCodecFuzzTest: 1e999 reads as an infinite double, and Jackson writes that as the string
+        // "Infinity", so the plugin would get a string back where it stored a number.
+        for (String number : List.of("1e999", "-1e999", "1.5E+400")) {
+            String reason = malformed("{\"abi\":1,\"state\":{\"n\":[" + number + "]},\"result\":{\"status\":200}}",
+                    Hook.EXECUTION);
+            assertTrue(reason.startsWith("state: ") && reason.contains("finite"), reason);
+        }
+        // Numbers a double can hold, and integers of any size, keep their value.
+        AbiCodec.Final done = assertInstanceOf(AbiCodec.Final.class,
+                reply("{\"abi\":1,\"state\":[1e-999,-0.0,1.7976931348623157E308,18446744073709551617],"
+                        + "\"result\":{\"status\":200}}", Hook.EXECUTION));
+        assertEquals(Optional.of(new JsonText("[0.0,-0.0,1.7976931348623157E308,18446744073709551617]")), done.state());
+    }
 }

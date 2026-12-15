@@ -839,7 +839,7 @@ hooks feed the same Java enforcement as Groovy ones: realm results go through P1
       As built: `plugins/wasm-examples/echo-realm` (serde, serde_json, base64, locked by `Cargo.lock`; toolchain
       1.91.1), built by `build.sh` in `rust:1.91.1` pinned by digest, with remapped source and Cargo paths, no debug
       info, stripped symbols, one codegen unit and LTO. Fixture `backend/core/src/test/resources/wasm/echo-realm.wasm`,
-      sha256 `298de0655b108cf8074d73ed88af248e8398abba39c34f02d094a01c0cf56ad5`: three clean builds gave the same
+      sha256 `ecf3e848f77306b8b74c34f55bdfbde441bdb43bee7bb2907b5578fb4cf7ee63`: clean builds give the same
       hash, and the CI job `wasm-example` runs `build.sh --check`, which fails unless the rebuild is bit-identical.
       Evidence: `WasmPluginEnforcementTest#theCommittedModuleMatchesItsRecordedHash` and the tests above that run it.
 - [x] W6. With no WASM plugins, behavior and test suites are unchanged, and Groovy plugins work as before.

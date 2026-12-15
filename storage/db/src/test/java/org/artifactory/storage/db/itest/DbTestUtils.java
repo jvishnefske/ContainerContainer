@@ -35,6 +35,7 @@ import org.artifactory.storage.db.init.DbInitializationManager;
 import org.artifactory.storage.db.initializer.TestDBInitializer;
 import org.artifactory.storage.db.initializer.TestDbInitializerRegistry;
 import org.artifactory.storage.db.util.ArtifactoryJdbcHelper;
+import org.artifactory.storage.db.util.DialectSql;
 import org.jfrog.common.ResourceUtils;
 import org.jfrog.common.YamlUtils;
 import org.jfrog.converter.DbSchemaVersionLogDao;
@@ -517,8 +518,7 @@ public class DbTestUtils {
     }
 
     private static void createSchema(Connection con, DbType dbType) throws SQLException {
-        String dbConfigDir = DbUtils.getDbTypeNameForSqlResources(dbType);
-        try (InputStream schema = ResourceUtils.getResource("/" + dbConfigDir + "/" + dbConfigDir + ".sql")) {
+        try (InputStream schema = DialectSql.open(DialectSql.ARTIFACTORY_SCHEMA, dbType)) {
             DbStatementUtils.executeSqlStream(con, schema);
         } catch (IOException e) {
             throw new RuntimeException(e);

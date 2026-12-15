@@ -16,13 +16,15 @@ import org.jfrog.storage.util.DbStatementUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.IOException;
 import java.io.InputStream;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 
@@ -219,28 +221,29 @@ public class ITestDbTestUtils {
         }
     }
 
+    /**
+     * Kills the test schema's live Oracle sessions so the schema can be dropped. The schema name is a bind variable,
+     * and the KILL SESSION target is built from the numeric sid and serial# Oracle returns, never from text.
+     */
     private void killLiveOracleSessions(Logger log, Connection connection, String schema) {
-        try (Statement stmt = connection.createStatement()) {
-            stmt.execute(getOracleKillSessionsCommand(schema));
+        try (PreparedStatement select = connection.prepareStatement(
+                "SELECT sid, serial# FROM v$session WHERE username = ?")) {
+            select.setString(1, schema.toUpperCase(Locale.ROOT));
+            try (ResultSet sessions = select.executeQuery(); Statement kill = connection.createStatement()) {
+                while (sessions.next()) {
+                    kill.execute(oracleKillSessionStatement(sessions.getLong(1), sessions.getLong(2)));
+                }
+            }
         } catch (SQLException e) {
             log.warn("Caught exception while attempting to kill live Oracle sessions for user: '" + schema + "'", e);
         }
     }
 
-    private String getOracleKillSessionsCommand(String testSchema) {
-        String killSessionsResourcePath = "/db/migration/oracle/killsessions.sql";
-        InputStream resourceStream = ResourceUtils.getResource(killSessionsResourcePath);
-        try {
-            String scriptContent = IOUtils.toString(resourceStream, "utf-8");
-            Map<String, String> valuesMap = new HashMap<>();
-            valuesMap.put("schema", testSchema.toUpperCase());
-            StrSubstitutor sub = new StrSubstitutor(valuesMap);
-            String resolvedString = sub.replace(scriptContent);
-            log.debug("Kill sessions command is {}", resolvedString);
-            return resolvedString;
-        } catch (IOException e) {
-            throw new RuntimeException("Unable to compose kill sessions command", e);
+    static String oracleKillSessionStatement(long sid, long serial) {
+        if (sid < 0 || serial < 0) {
+            throw new IllegalArgumentException("Oracle sid and serial# are non-negative: " + sid + "," + serial);
         }
+        return "ALTER SYSTEM KILL SESSION '" + sid + "," + serial + "' IMMEDIATE";
     }
 
 }

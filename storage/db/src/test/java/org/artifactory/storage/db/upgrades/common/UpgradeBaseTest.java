@@ -34,6 +34,7 @@ import org.artifactory.storage.db.itest.DbTestUtils;
 import org.artifactory.storage.db.itest.UniqueJvmForkTestIdentifier;
 import org.artifactory.storage.db.upgrades.external.itest.ExternalConversionScriptTest;
 import org.artifactory.storage.db.util.ArtifactoryDbVersionUtil;
+import org.artifactory.storage.db.util.DialectSql;
 import org.artifactory.storage.db.version.ArtifactoryDBVersion;
 import org.artifactory.version.ArtifactoryServiceVersionProvider;
 import org.artifactory.version.CompoundVersionDetails;
@@ -65,6 +66,7 @@ import org.testng.annotations.Test;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.net.URL;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -109,11 +111,23 @@ public abstract class UpgradeBaseTest extends AbstractTestNGSpringContextTests {
     protected ArtifactoryDbProperties dbProperties;
 
     private ArtifactoryUniqueFolderHomeBoundTest artifactoryHomeBoundTest;
+    private boolean partialSchemaLoaded;
 
+    /**
+     * The schema of an earlier version: one file for every database ({@code ddl/schema.sql}, see {@link DialectSql}),
+     * or one file per database for the snapshots that still keep that layout.
+     */
     protected static InputStream getPreviousDbSchemaSql(String previousVersion, DbType dbType) {
+        String ddl = "/upgrades/" + previousVersion + "/ddl/";
+        if (UpgradeBaseTest.class.getResource(ddl + "schema.sql") != null) {
+            try {
+                return DialectSql.open(ddl + "schema.sql", dbType);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
         String dbConfigDir = DbUtils.getDbTypeNameForSqlResources(dbType);
-        return ResourceUtils.getResource(
-                "/upgrades/" + previousVersion + "/ddl/" + dbConfigDir + "/" + dbConfigDir + ".sql");
+        return ResourceUtils.getResource(ddl + dbConfigDir + "/" + dbConfigDir + ".sql");
     }
 
     private static InputStream getPreviousImportSql(String previousVersion, String dataFileName) {
@@ -292,6 +306,25 @@ public abstract class UpgradeBaseTest extends AbstractTestNGSpringContextTests {
         executeSqlStream(getPreviousDbSchemaSql("v10", dbProperties.getDbType()));
         executeSqlStream(getPreviousImportSql("v10", "builds"));
         executeSqlStream(getPreviousImportSql("v10", "nodes"));
+    }
+
+    /**
+     * Replaces the schema with an earlier version's snapshot that holds only some tables (such as
+     * {@code upgrades/v204}, which keeps the tables its tests use). Those tables are dropped again after the class,
+     * because the next class finds the schema missing and creates the full schema over them.
+     */
+    protected void loadPartialSchema(String previousVersion) throws IOException, SQLException {
+        dropExistingObjectsWithRetryIfNeeded();
+        partialSchemaLoaded = true;
+        executeSqlStream(getPreviousDbSchemaSql(previousVersion, dbProperties.getDbType()));
+    }
+
+    @AfterClass(alwaysRun = true)
+    public void dropPartialSchema() throws IOException, SQLException {
+        if (partialSchemaLoaded) {
+            partialSchemaLoaded = false;
+            dropExistingObjectsWithRetryIfNeeded();
+        }
     }
 
     protected void dropExistingObjectsWithRetryIfNeeded() throws SQLException, IOException {

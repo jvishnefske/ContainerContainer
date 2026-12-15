@@ -1,2 +1,3 @@
 UPDATE repository_config
-SET created = modified;
+SET created = modified
+WHERE created <> modified;

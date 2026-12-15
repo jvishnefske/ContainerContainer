@@ -1,1 +1,1 @@
-CREATE TABLE t1artifactory(foo CHAR(40));
+CREATE TABLE t1artifactory(foo VARCHAR(40));

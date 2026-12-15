@@ -1,7 +1,10 @@
 # to-oci.py: convert the docker-archive stream of dockerTools.streamLayeredImage into an OCI image archive whose
 # layers are zstd-compressed.
 #
-# usage: python3 -I to-oci.py <docker-archive.tar> <out.tar> <sizes.tsv> <zstd> <level>
+# usage: python3 -I to-oci.py <docker-archive.tar> <out.tar> <sizes.tsv> <level>
+#
+# zstd is taken from PATH. Every path argument must resolve inside /nix/store or the working directory (the build
+# sandbox), and level must be a zstd level (1-19).
 #
 # The output is an OCI image layout in one tar (oci-layout, index.json, blobs/sha256/...): the image config is the
 # stream's config unchanged (its rootfs.diff_ids are the sha256 of the uncompressed layer tars, which the OCI spec
@@ -34,6 +37,33 @@ import os
 ZSTD_LAYER = "application/vnd.oci.image.layer.v1.tar+zstd"
 MANIFEST = "application/vnd.oci.image.manifest.v1+json"
 CONFIG = "application/vnd.oci.image.config.v1+json"
+
+
+NIX_STORE = "/nix/store"
+
+
+def confined(path):
+    """path resolved, if it lies inside /nix/store or the working directory; exits otherwise."""
+    full = os.path.realpath(path)
+    build = os.path.realpath(os.getcwd())
+    if not (full.startswith(NIX_STORE + os.sep) or full.startswith(build + os.sep)):
+        sys.exit(f"refusing {path!r}: {full} is outside {NIX_STORE} and {build}")
+    return full
+
+
+def zstd_level(level):
+    """level as an int, if it is a zstd compression level (1-19); exits otherwise."""
+    if not level.isdigit() or not 1 <= int(level) <= 19:
+        sys.exit(f"refusing zstd level {level!r}: expected 1-19")
+    return int(level)
+
+
+def zstd_binary():
+    """The zstd executable on PATH; exits if there is none."""
+    found = shutil.which("zstd")
+    if found is None:
+        sys.exit("zstd not found on PATH")
+    return found
 
 
 def dumps(obj):
@@ -74,8 +104,11 @@ def main_path(layer_tar):
     return "/nix/store/" + max(sorted(sizes), key=sizes.get) if sizes else "customisation"
 
 
-def main(archive, out, sizes, zstd, level):
-    work = tempfile.mkdtemp(dir=os.environ.get("TMPDIR"))
+def main(archive, out, sizes, level):
+    archive, out, sizes = confined(archive), confined(out), confined(sizes)
+    level = zstd_level(level)
+    zstd = zstd_binary()
+    work = tempfile.mkdtemp()
     with tarfile.open(archive) as t:
         t.extractall(work, filter="data")
     with open(os.path.join(work, "manifest.json")) as f:
@@ -167,6 +200,6 @@ def main(archive, out, sizes, zstd, level):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 6:
-        sys.exit("usage: to-oci.py <docker-archive.tar> <out.tar> <sizes.tsv> <zstd> <level>")
+    if len(sys.argv) != 5:
+        sys.exit("usage: to-oci.py <docker-archive.tar> <out.tar> <sizes.tsv> <level>")
     main(*sys.argv[1:])

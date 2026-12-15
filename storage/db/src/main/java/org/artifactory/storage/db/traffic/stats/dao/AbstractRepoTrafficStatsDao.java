@@ -6,6 +6,7 @@ import org.artifactory.storage.StorageException;
 import org.artifactory.storage.db.traffic.stats.entity.RepoTrafficStatsEntity;
 import org.artifactory.storage.db.util.ArtifactoryJdbcHelper;
 import org.artifactory.storage.db.util.BaseDao;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -27,6 +28,12 @@ public abstract class AbstractRepoTrafficStatsDao extends BaseDao {
                     + "origin_repo_key, origin_repo_type, origin_package_type, "
                     + "repo_key, repo_type, package_type, "
                     + "request_count, total_transferred_size";
+
+    /** How many times {@link #additiveMerge} tries a merge that lost a lock race before it gives up. */
+    static final int MERGE_ATTEMPTS = 5;
+    private static final long RETRY_PAUSE_MILLIS = 10L;
+    /** Derby: too much contention on a sequence (an identity column's generator is one). */
+    private static final String DERBY_SEQUENCE_CONTENTION = "X0Y84";
 
     protected final String tableName;
     private final boolean postgres;
@@ -87,10 +94,57 @@ public abstract class AbstractRepoTrafficStatsDao extends BaseDao {
         if (entity == null) {
             return;
         }
-        if (postgres) {
-            postgresUpsert(entity);
-        } else {
-            fallbackAdditiveMerge(entity);
+        for (int attempt = 1; ; attempt++) {
+            try {
+                if (postgres) {
+                    postgresUpsert(entity);
+                } else {
+                    fallbackAdditiveMerge(entity);
+                }
+                return;
+            } catch (StorageException e) {
+                if (attempt >= MERGE_ATTEMPTS || !canRetry(e)) {
+                    throw e;
+                }
+                log.debug("Merge into {} lost a lock race (attempt {} of {}); trying again", tableName, attempt,
+                        MERGE_ATTEMPTS);
+                pauseBeforeRetry(attempt, e);
+            }
+        }
+    }
+
+    /**
+     * A merge that lost a lock race changed nothing and can run again, but only on its own: the database rolled back
+     * the whole transaction, so inside a caller's transaction that caller's earlier work is gone too.
+     */
+    private static boolean canRetry(StorageException e) {
+        return isLockRace(e) && !TransactionSynchronizationManager.isActualTransactionActive();
+    }
+
+    /**
+     * @return whether {@code cause} is the database giving up on a lock: a lock timeout, deadlock or serialization
+     * failure (SQL state class 40, transaction rollback), or Derby's contention on the generator of an identity column
+     * when several inserts start at once. Waiting and running again succeeds.
+     */
+    static boolean isLockRace(Throwable cause) {
+        for (Throwable t = cause; t != null; t = t.getCause()) {
+            if (t instanceof SQLException sqlEx) {
+                String state = sqlEx.getSQLState();
+                if (state != null && (state.startsWith("40") || DERBY_SEQUENCE_CONTENTION.equals(state))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static void pauseBeforeRetry(int attempt, StorageException failure) {
+        try {
+            Thread.sleep(RETRY_PAUSE_MILLIS * attempt);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            failure.addSuppressed(interrupted);
+            throw failure;
         }
     }
 

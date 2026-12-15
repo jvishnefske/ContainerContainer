@@ -520,7 +520,7 @@ check "O8.deleted-blob-404" test "$CODE" = 404
 if ! docker image inspect "$CONFORMANCE_IMAGE" >/dev/null 2>&1 && ! docker pull -q "$CONFORMANCE_IMAGE" >/dev/null 2>&1; then
     say "cannot pull $CONFORMANCE_IMAGE; building it from $CONFORMANCE_SRC"
     mkdir -p "$WORK/spec"
-    curl -sSfL "$CONFORMANCE_SRC" | tar -xz -C "$WORK/spec" --strip-components=1 &&
+    curl -sSfL --proto =https --proto-redir =https "$CONFORMANCE_SRC" | tar -xz -C "$WORK/spec" --strip-components=1 &&
         docker build -q -t rt-oci-it-conformance:v1.1.0 --build-arg VERSION=v1.1.0 "$WORK/spec/conformance" >/dev/null &&
         CONFORMANCE_IMAGE=rt-oci-it-conformance:v1.1.0
 fi

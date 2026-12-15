@@ -374,7 +374,7 @@ public final class AbiCodec {
         if (hasResult == hasEffects) {
             throw new Problem("reply must have exactly one of result and effects");
         }
-        Optional<JsonText> state = root.has("state") ? Optional.of(JsonText.of(root.get("state"))) : Optional.empty();
+        Optional<JsonText> state = root.has("state") ? Optional.of(state(root.get("state"))) : Optional.empty();
         if (hasResult) {
             JsonNode result = root.get("result");
             return new Final(hook.isRealm() ? new GuestResult.Realm(realmResult(result))
@@ -392,6 +392,14 @@ public final class AbiCodec {
             decoded.add(effect(effect));
         }
         return new Ask(decoded, state);
+    }
+
+    private static JsonText state(JsonNode state) {
+        try {
+            return JsonText.of(state);
+        } catch (IllegalArgumentException e) {
+            throw new Problem("state: " + e.getMessage());
+        }
     }
 
     private static RealmResult realmResult(JsonNode result) {

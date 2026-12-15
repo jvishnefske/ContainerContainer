@@ -16,7 +16,7 @@
   ~ You should have received a copy of the GNU Affero General Public License
   ~ along with Artifactory.  If not, see <http://www.gnu.org/licenses/>.
   -->
-<html xmlns="http://www.w3.org/1999/xhtml">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en">
 <head>
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8"/>
     <link rel="icon" type="image/x-icon" href="../../../../favicon.ico"/>
@@ -71,7 +71,7 @@
             src="../../../../webapp/v232/resources/org.artifactory.common.wicket.component.panel.sidemenu.SubMenuPanel/SubMenuPanel.js"></script>
 </head>
 <body class="tundra">
-<table cellpadding="0" cellspacing="0" class="page">
+<table cellpadding="0" cellspacing="0" class="page" role="presentation">
 <tr>
 <td class="main">
 <div class="header">
@@ -124,13 +124,14 @@
             <form id="searchForma98" method="post"
                   action="../../../../webapp/?wicket:interface=:108:searchForm::IFormSubmitListener::">
                 <div style="display:none"><input type="hidden" name="searchForma98_hf_0" id="searchForma98_hf_0"/></div>
-                <div style="width:0px;height:0px;position:absolute;left:-100px;top:-100px;overflow:hidden"><input
-                        type="text" autocomplete="false"/><input type="submit" name="searchButton"
+                <div style="width:0px;height:0px;position:absolute;left:-100px;top:-100px;overflow:hidden"><label for="searchForma98_autofill">Search</label><input
+                        id="searchForma98_autofill" type="text" autocomplete="false"/><input type="submit" name="searchButton"
                                                                  onclick=" var b=document.getElementById('searchButtona99'); if (b!=null&amp;&amp;b.onclick!=null&amp;&amp;typeof(b.onclick) != 'undefined') {  var r = b.onclick.bind(b)(); if (r != false) {b.click();
 } } else { b.click(); };  return false;"/>
                 </div>
 <span class="search-box">
-<input type="text" value="" name="query"/>
+<label for="searchForma98_query">Search query</label>
+<input id="searchForma98_query" type="text" value="" name="query"/>
 </span>
                 <button type="submit" id="searchButtona99" class=" button" name="searchButton"
                         onclick="var wcall=wicketSubmitFormById('searchForma98', '../../../../webapp/?wicket:interface=:108:searchForm:searchButton::IActivePageBehaviorListener:0:3&amp;wicket:ignoreIfNotActive=true', 'searchButton' ,function() { }.bind(this),function() { }.bind(this), function() {return Wicket.$$(this)&amp;&amp;Wicket.$$('searchForma98')}.bind(this));return !wcall;;">
@@ -391,7 +392,7 @@
 </div>
 <div id="ajaxIndicatorContainer" class="ajax-indicator">
 
-    <iframe src="javascript:;"></iframe>
+    <iframe src="javascript:;" title="Ajax indicator"></iframe>
 
     <div id="ajaxIndicator">
         <div class="ajax-indicator-bg"></div>
