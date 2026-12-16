@@ -22,8 +22,11 @@ import org.yaml.snakeyaml.nodes.NodeTuple;
 import org.yaml.snakeyaml.nodes.SequenceNode;
 
 import java.io.StringReader;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.Deque;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -186,13 +189,54 @@ public final class ManifestParser {
         }
         Set<WasmManifest.AllowedHost> hosts = capabilities(top.get("capabilities"));
         PluginLimits limits = limits(top.get("limits"));
+        Object rawConfig = top.get("config");
+        requireStringKeys(rawConfig);
         JsonText config;
         try {
-            config = JsonText.of(JSON.valueToTree(top.get("config")));
+            config = JsonText.of(JSON.valueToTree(rawConfig));
         } catch (IllegalArgumentException e) {
             throw new Problem("config cannot be converted to JSON: " + firstLine(e.getMessage()));
         }
         return new WasmManifest(realms, executions, hosts, limits, config);
+    }
+
+    /**
+     * Refuses non-string mapping keys anywhere inside {@code config}. JSON object keys are strings; without this
+     * check Jackson converts non-string YAML keys via {@link Object#toString()}, which makes keys containing
+     * {@code !!binary} ({@code byte[]}) non-deterministic ({@code [B@...}) and lets distinct scalar keys like
+     * {@code 1} and {@code "1"} collide silently. Iterative so nesting cannot overflow the stack.
+     */
+    private static void requireStringKeys(Object root) {
+        if (root == null) {
+            return;
+        }
+        Deque<Object> pending = new ArrayDeque<>();
+        pending.push(root);
+        while (!pending.isEmpty()) {
+            Object value = pending.pop();
+            if (value instanceof Map<?, ?> map) {
+                for (Map.Entry<?, ?> entry : map.entrySet()) {
+                    if (!(entry.getKey() instanceof String)) {
+                        throw new Problem("config mapping keys must be strings");
+                    }
+                    if (entry.getValue() != null) {
+                        pending.push(entry.getValue());
+                    }
+                }
+            } else if (value instanceof Collection<?> collection) {
+                for (Object item : collection) {
+                    if (item != null) {
+                        pending.push(item);
+                    }
+                }
+            } else if (value instanceof Object[] array) {
+                for (Object item : array) {
+                    if (item != null) {
+                        pending.push(item);
+                    }
+                }
+            }
+        }
     }
 
     private static List<WasmManifest.RealmDecl> realms(Object value) {
