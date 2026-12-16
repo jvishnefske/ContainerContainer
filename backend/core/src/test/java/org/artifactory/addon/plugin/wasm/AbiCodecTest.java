@@ -259,4 +259,12 @@ class AbiCodecTest {
                         + "\"result\":{\"status\":200}}", Hook.EXECUTION));
         assertEquals(Optional.of(new JsonText("[0.0,-0.0,1.7976931348623157E308,18446744073709551617]")), done.state());
     }
+
+    @Test
+    void unicodeEscapeWithNonAsciiCharIsMalformed() {
+        // Found by fuzz/AbiCodecFuzzTest: Jackson's ReaderBasedJsonParser masks escape characters with 0xFF, so
+        // U+0337 (0x37 == '7') inside a unicode escape was accepted as U+47E4 even though UTF-8 JSON parsers reject it.
+        assertTrue(malformed("{\"abi\":1,\"result\":{\"status\":200,\"a\\u4\u0337e4\":1}}", Hook.EXECUTION)
+                .contains("not one JSON value"));
+    }
 }

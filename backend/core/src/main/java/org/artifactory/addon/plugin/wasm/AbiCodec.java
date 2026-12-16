@@ -122,7 +122,6 @@ public final class AbiCodec {
     }
 
     static final int MAX_DEPTH = 64;
-    private static final String BYTE_ORDER_MARK = "\uFEFF";
     private static final int MAX_RESPONSE_HEADER_VALUES = 64;
     private static final int MAX_EFFECT_HEADERS = 64;
 
@@ -329,26 +328,22 @@ public final class AbiCodec {
 
     /** Decodes the module's stdout as the reply to a {@code hook} step. Pure. */
     public static Reply reply(byte[] stdout, Hook hook) {
-        // Decoded strictly here rather than by Jackson's byte parser: that parser matches field names against the
-        // names it has already seen by their raw bytes, padded with 0xFF, so once "status" has been read a later
-        // "stat\xFFus" (not UTF-8) is silently read as "status" too.
-        String text;
+        // Validate UTF-8 strictly before handing bytes to Jackson's byte parser: that parser matches field names
+        // against names it has already seen by their raw bytes (padded with 0xFF), so without this check "stat\xFFus"
+        // would silently match "status". Parse the validated UTF-8 bytes rather than the decoded String, because
+        // Jackson's ReaderBasedJsonParser masks unicode-escape characters with 0xFF (accepting U+0337 as '7').
         try {
-            text = StandardCharsets.UTF_8.newDecoder()
+            StandardCharsets.UTF_8.newDecoder()
                     .onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT)
-                    .decode(ByteBuffer.wrap(stdout))
-                    .toString();
+                    .decode(ByteBuffer.wrap(stdout));
         } catch (CharacterCodingException e) {
             return new Malformed("reply is not valid UTF-8");
         }
-        if (text.startsWith(BYTE_ORDER_MARK)) {
-            // Jackson's byte parser skipped a leading byte order mark; keep accepting it (RFC 8259 section 8.1).
-            text = text.substring(BYTE_ORDER_MARK.length());
-        }
+        int offset = hasUtf8Bom(stdout) ? 3 : 0;
         JsonNode root;
         try {
-            root = JSON.readTree(text);
+            root = JSON.readTree(stdout, offset, stdout.length - offset);
         } catch (IOException | RuntimeException e) {
             return new Malformed("reply is not one JSON value: " + firstLine(e.getMessage()));
         }
@@ -357,6 +352,13 @@ public final class AbiCodec {
         } catch (Problem problem) {
             return new Malformed(problem.getMessage());
         }
+    }
+
+    private static boolean hasUtf8Bom(byte[] bytes) {
+        return bytes.length >= 3
+                && bytes[0] == (byte) 0xEF
+                && bytes[1] == (byte) 0xBB
+                && bytes[2] == (byte) 0xBF;
     }
 
     private static Reply decode(JsonNode root, Hook hook) {

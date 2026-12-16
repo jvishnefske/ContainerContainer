@@ -139,4 +139,15 @@ class ManifestParserTest {
         assertEquals("{\"a\":[1],\"b\":[1]}",
                 valid("abi: 1\nrealms: [{name: r}]\nconfig: {a: &x [1], b: *x}\n").config().json());
     }
+
+    @Test
+    void configMappingWithNonStringKeyIsInvalid() {
+        // Found by fuzz/ManifestParserFuzzTest: non-string YAML mapping keys (e.g. a sequence containing !!binary)
+        // fall back to Object.toString() during JSON conversion, producing non-deterministic "[B@..." keys.
+        assertTrue(invalid("abi: 1\nrealms: [{name: r}]\nconfig:\n  ? [12, {c: !!binary \"YQ==\"}]\n  : null\n")
+                .contains("string"));
+        assertTrue(invalid("abi: 1\nrealms: [{name: r}]\nconfig: {1: a}\n").contains("string"));
+        assertTrue(invalid("abi: 1\nrealms: [{name: r}]\nconfig:\n  items:\n"
+                + "    - !!pairs [a: {? !!binary \"YQ==\": 1}]\n").contains("string"));
+    }
 }
