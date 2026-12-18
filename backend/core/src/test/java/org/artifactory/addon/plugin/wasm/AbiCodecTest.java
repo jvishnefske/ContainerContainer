@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** W2: envelope encoding and strict reply decoding against abi-v1.schema.json. */
@@ -266,5 +267,22 @@ class AbiCodecTest {
         // U+0337 (0x37 == '7') inside a unicode escape was accepted as U+47E4 even though UTF-8 JSON parsers reject it.
         assertTrue(malformed("{\"abi\":1,\"result\":{\"status\":200,\"a\\u4\u0337e4\":1}}", Hook.EXECUTION)
                 .contains("not one JSON value"));
+    }
+
+    @Test
+    void unpairedSurrogateHasNoJsonTextButPairsDo() throws Exception {
+        // Found by fuzz/AbiCodecFuzzTest#envelope: "\ud800e" parses as a lone surrogate, which the generator refuses
+        // to write as UTF-8, so the envelope failed with UncheckedIOException.
+        List<String> lone = List.of("\"\\ud800e\"", "[\"a\\udc00\"]", "{\"\\ud800\":1}",
+                "{\"k\":{\"v\":\"\\ud800\\ud800\"}}");
+        for (String json : lone) {
+            JsonNode tree = JSON.readTree(json);
+            assertTrue(assertThrows(IllegalArgumentException.class, () -> JsonText.of(tree)).getMessage()
+                    .contains("surrogate"), json);
+        }
+        JsonText pair = JsonText.of(JSON.readTree("{\"k\":\"\\ud83d\\ude00\"}"));
+        byte[] bytes = AbiCodec.envelope(Hook.REALM_BEARER, AbiCodec.realmBearer("echo", "tok"), pair,
+                Optional.of(pair), 1L, 1, List.of());
+        assertEquals("\ud83d\ude00", JSON.readTree(bytes).get("config").get("k").textValue());
     }
 }
