@@ -38,17 +38,20 @@ public record JsonText(String json) {
      * @throws IllegalArgumentException if {@code node} holds a number that is not finite. JSON has no text for
      *                                  infinity or NaN: Jackson would write the string {@code "Infinity"}, so a number
      *                                  that overflowed a double (such as {@code 1e999}) would come back as a string.
+     *                                  Also thrown if a string or field name holds an unpaired surrogate (such as
+     *                                  the escape {@code \\ud800}): it has no UTF-8 encoding, so the envelope could
+     *                                  not be written.
      */
     public static JsonText of(JsonNode node) {
         if (node == null || node.isMissingNode()) {
             return NULL;
         }
-        requireFiniteNumbers(node);
+        requireEncodable(node);
         return new JsonText(node.toString());
     }
 
     /** Walks the tree without recursion, so its depth cannot overflow the stack. */
-    private static void requireFiniteNumbers(JsonNode root) {
+    private static void requireEncodable(JsonNode root) {
         Deque<JsonNode> pending = new ArrayDeque<>();
         pending.push(root);
         while (!pending.isEmpty()) {
@@ -57,10 +60,33 @@ public record JsonText(String json) {
                 throw new IllegalArgumentException("number " + node.doubleValue() + " has no JSON text (a number "
                         + "must be finite, within the range of a double)");
             }
+            if (node.isTextual() && hasUnpairedSurrogate(node.textValue())) {
+                throw new IllegalArgumentException("string holds an unpaired surrogate, which has no UTF-8 encoding");
+            }
+            if (node.isObject()) {
+                for (String name : (Iterable<String>) node::fieldNames) {
+                    if (hasUnpairedSurrogate(name)) {
+                        throw new IllegalArgumentException(
+                                "field name holds an unpaired surrogate, which has no UTF-8 encoding");
+                    }
+                }
+            }
             if (node.isContainerNode()) {
                 node.forEach(pending::push);
             }
         }
+    }
+
+    private static boolean hasUnpairedSurrogate(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (Character.isHighSurrogate(c) && i + 1 < text.length() && Character.isLowSurrogate(text.charAt(i + 1))) {
+                i++;
+            } else if (Character.isSurrogate(c)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** @return the size of the UTF-8 encoding, the measure of the state cap */
