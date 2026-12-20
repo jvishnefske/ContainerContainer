@@ -1,0 +1,32 @@
+<!--
+  Maven settings for the fuzz workflow (.github/workflows/fuzz.yml).
+  Checks Google's GCS Maven Central mirror before Maven Central itself to avoid
+  429 Too Many Requests bursts from shared GitHub Actions runners, while still
+  falling back to Maven Central and JFrog's public jfrog-jars repository.
+  Kept separate from .github/maven/settings.xml so the Nix FOD hash is untouched.
+-->
+<settings>
+  <profiles><profile><id>fuzz-ci</id>
+    <repositories>
+      <repository>
+        <id>google-maven-central</id>
+        <url>https://maven-central.storage-download.googleapis.com/maven2</url>
+        <releases><enabled>true</enabled></releases>
+        <snapshots><enabled>false</enabled></snapshots>
+      </repository>
+      <repository><id>central</id><url>https://repo.maven.apache.org/maven2</url></repository>
+      <repository><id>jfrog-jars</id><url>https://releases.jfrog.io/artifactory/jfrog-jars</url></repository>
+    </repositories>
+    <pluginRepositories>
+      <pluginRepository>
+        <id>google-maven-central</id>
+        <url>https://maven-central.storage-download.googleapis.com/maven2</url>
+        <releases><enabled>true</enabled></releases>
+        <snapshots><enabled>false</enabled></snapshots>
+      </pluginRepository>
+      <pluginRepository><id>central</id><url>https://repo.maven.apache.org/maven2</url></pluginRepository>
+      <pluginRepository><id>jfrog-jars</id><url>https://releases.jfrog.io/artifactory/jfrog-jars</url></pluginRepository>
+    </pluginRepositories>
+  </profile></profiles>
+  <activeProfiles><activeProfile>fuzz-ci</activeProfile></activeProfiles>
+</settings>
