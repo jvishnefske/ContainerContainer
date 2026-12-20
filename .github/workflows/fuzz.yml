@@ -1,7 +1,8 @@
 # Jazzer fuzz tests of the fork's parsers (fuzz/, see fuzz/README.md): every seed is replayed, then each target fuzzes
 # for a bounded time, 60 s on pushes and pull requests and 600 s in the daily run. The generated corpus is cached so the
 # daily runs build on each other; a failing run uploads the crashing inputs and surefire reports.
-# Dependencies resolve only from Maven Central and JFrog's public jfrog-jars repository (.github/maven/settings.xml).
+# Dependencies resolve from Google's Maven Central mirror with fallback to Maven Central and JFrog's public
+# jfrog-jars repository (.github/maven/fuzz-settings.xml).
 name: fuzz
 
 on:
@@ -25,9 +26,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Retry Maven Central's 429 Too Many Requests for longer than the resolver's default (see ci.yml).
+  # Retry transient 429/503 responses for longer than Maven's default (see ci.yml).
   MAVEN_ARGS: >-
-    -B -s .github/maven/settings.xml --no-transfer-progress
+    -B -s .github/maven/fuzz-settings.xml --no-transfer-progress
     -Daether.connector.http.retryHandler.count=8
     -Daether.connector.http.retryHandler.interval=15000
     -Daether.connector.http.retryHandler.intervalMax=120000
@@ -44,7 +45,20 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-          cache: maven
+      # Use a fuzz-specific cache key instead of setup-java's shared maven key: ci.yml populates
+      # setup-java-Linux-x64-maven-<pom hash> without fuzz/pom.xml plugins or dependencies, and
+      # immutable GitHub caches prevented fuzz.yml from saving its additions back under that key.
+      # Restore-keys still seed a cold fuzz cache from ci.yml's cache before warming fuzz/pom.xml.
+      - name: Restore Maven repository cache (main + fuzz)
+        id: fuzz-m2-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: fuzz-maven-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
+          restore-keys: |
+            fuzz-maven-${{ runner.os }}-
+            setup-java-${{ runner.os }}-x64-maven-${{ hashFiles('**/pom.xml') }}
+            setup-java-${{ runner.os }}-x64-maven-
       # See ci.yml: no network round trip for artifacts that are already in the restored cache.
       - name: Use the cached Maven artifacts without asking the network again
         run: if [ -d ~/.m2/repository ]; then find ~/.m2/repository -name _remote.repositories -delete; fi
@@ -52,6 +66,15 @@ jobs:
         run: mvn $MAVEN_ARGS -T 1C -DskipTests install -pl backend/core,storage/db -am
       - name: Replay every seed (regression mode)
         run: mvn $MAVEN_ARGS -f fuzz/pom.xml test
+      - name: Strip remote repository markers before saving cache
+        if: steps.fuzz-m2-cache.outputs.cache-hit != 'true'
+        run: if [ -d ~/.m2/repository ]; then find ~/.m2/repository -name _remote.repositories -delete; fi
+      - name: Save Maven repository cache (main + fuzz)
+        if: steps.fuzz-m2-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: fuzz-maven-${{ runner.os }}-${{ hashFiles('**/pom.xml') }}
       - name: Restore the generated corpus
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -82,7 +105,7 @@ jobs:
               'SearchQueryTokenizerFuzzTest#tokenize' \
               'ErrorCatalogTsqueryFuzzTest#build'; do
             echo "::group::$target (${seconds}s)"
-            if ! JAZZER_FUZZ=1 mvn $MAVEN_ARGS -f fuzz/pom.xml test -Dtest="$target" \
+            if ! JAZZER_FUZZ=1 mvn -o $MAVEN_ARGS -f fuzz/pom.xml test -Dtest="$target" \
                 -Djazzer.max_duration="${seconds}s"; then
               failed="$failed $target"
             fi
