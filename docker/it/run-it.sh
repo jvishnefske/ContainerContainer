@@ -50,7 +50,7 @@ RESULTS=()
 say() { echo "run-it: $*" >&2; }
 record() { # record <PASS|FAIL> <name> <detail>
     RESULTS+=("$1 $2${3:+ - $3}")
-    if [ "$1" = PASS ]; then PASSED=$((PASSED + 1)); else FAILED=$((FAILED + 1)); fi
+    if [[ "$1" = PASS ]]; then PASSED=$((PASSED + 1)); else FAILED=$((FAILED + 1)); fi
     echo "$1 $2${3:+ - $3}"
 }
 check() { # check <name> <condition-command...>; the detail is taken from $DETAIL
@@ -87,12 +87,12 @@ body_has() { grep -q -- "$1" "$WORK/body"; }
 
 wait_for_ping() { # wait_for_ping <container>; bounded by STARTUP_TIMEOUT
     local container="$1" waited=0
-    while [ "$waited" -lt "$STARTUP_TIMEOUT" ]; do
-        if [ "$(docker inspect -f '{{.State.Running}}' "$container" 2>/dev/null)" != true ]; then
+    while [[ "$waited" -lt "$STARTUP_TIMEOUT" ]]; do
+        if [[ "$(docker inspect -f '{{.State.Running}}' "$container" 2>/dev/null)" != true ]]; then
             say "$container is not running"; return 1
         fi
         http "$BASE/api/system/ping"
-        if [ "$CODE" = 200 ] && [ "$(body)" = OK ]; then say "$container answered ping after ${waited}s"; return 0; fi
+        if [[ "$CODE" = 200 ]] && [[ "$(body)" = OK ]]; then say "$container answered ping after ${waited}s"; return 0; fi
         sleep 5; waited=$((waited + 5))
     done
     say "$container did not answer ping within ${STARTUP_TIMEOUT}s"; return 1
@@ -111,7 +111,7 @@ start_container() {
 yaml_create_local() { # yaml_create_local <key> [pluginPackageType]
     {
         printf 'localRepositories:\n  %s:\n    type: generic\n' "$1"
-        [ -z "${2:-}" ] || printf '    pluginPackageType: %s\n' "$2"
+        [[ -z "${2:-}" ]] || printf '    pluginPackageType: %s\n' "$2"
     } > "$WORK/patch.yaml"
     http -u "$ADMIN" -X PATCH -H 'Content-Type: application/yaml' --data-binary "@$WORK/patch.yaml" \
         "$BASE/api/system/configuration"
@@ -119,26 +119,26 @@ yaml_create_local() { # yaml_create_local <key> [pluginPackageType]
 
 repo_listed() { # repo_listed <key>; uses the OSS repository listing
     http -u "$ADMIN" "$BASE/api/repositories"
-    [ "$CODE" = 200 ] && grep -q "\"key\" *: *\"$1\"" "$WORK/body"
+    [[ "$CODE" = 200 ]] && grep -q "\"key\" *: *\"$1\"" "$WORK/body"
 }
 
 # --- Setup --------------------------------------------------------------------------------------------------------
-[ -f "$PLUGIN_SRC" ] || { say "missing $PLUGIN_SRC"; exit 1; }
+[[ -f "$PLUGIN_SRC" ]] || { say "missing $PLUGIN_SRC"; exit 1; }
 
 leftovers="$(docker ps -a --filter "name=^rt-fork-it" --format '{{.Names}}')"
-[ -z "$leftovers" ] || say "removing leftovers: $leftovers"
+[[ -z "$leftovers" ]] || say "removing leftovers: $leftovers"
 remove_all
 
 # Pick the first port from 18082 with no local listener (reads this host's socket table; sends no traffic).
 PORT=18082
 while ss -ltnH "sport = :$PORT" | grep -q .; do
     PORT=$((PORT + 1))
-    [ "$PORT" -le 18099 ] || { say "no free port in 18082-18099 on this host"; exit 1; }
+    [[ "$PORT" -le 18099 ]] || { say "no free port in 18082-18099 on this host"; exit 1; }
 done
 BASE="http://127.0.0.1:$PORT/artifactory"
 say "using $BASE"
 
-if [ "${SKIP_BUILD:-0}" != 1 ]; then
+if [[ "${SKIP_BUILD:-0}" != 1 ]]; then
     "$ROOT/docker/build-overlay.sh" "$IMAGE" || { say "overlay build failed"; exit 1; }
 fi
 docker image inspect "$IMAGE" >/dev/null || { say "no image $IMAGE"; exit 1; }
@@ -191,7 +191,7 @@ check "IA4.EA17.fork-claimed-on-existing-data" test "$CODE" = 200 -a "$old" = 40
 
 http -u "$ADMIN" "$BASE/stock-local/data/stock.bin"
 cmp -s "$WORK/body" "$WORK/stock.bin"; same=$?
-DETAIL="GET $CODE, content identical: $([ $same = 0 ] && echo yes || echo no)"
+DETAIL="GET $CODE, content identical: $([[ $same = 0 ]] && echo yes || echo no)"
 check "B2.stock-data-readable" test "$CODE" = 200 -a "$same" = 0
 
 # Artifactory logs "Triggering <TYPE> conversion, from A to B" on every start; only A != B is a migration.
@@ -239,9 +239,9 @@ DETAIL="PUT $CODE: $(body | tr -d '\n' | cut -c1-120)"
 check "R4.upload-txt-rejected-400" test "$CODE" = 400
 
 waited=0; indexed=1
-while [ "$waited" -lt "$INDEX_TIMEOUT" ]; do
+while [[ "$waited" -lt "$INDEX_TIMEOUT" ]]; do
     http -u "$ADMIN" "$BASE/simple-local/index.json"
-    if [ "$CODE" = 200 ] && body_has '"a-1.0.tgz"'; then indexed=0; break; fi
+    if [[ "$CODE" = 200 ]] && body_has '"a-1.0.tgz"'; then indexed=0; break; fi
     sleep 2; waited=$((waited + 2))
 done
 DETAIL="after ${waited}s: GET $CODE $(body | tr -d '\n' | cut -c1-120)"
@@ -269,7 +269,7 @@ check "R6.execution-gone" eval '[ "$CODE" = 200 ] && ! body_has "simpleidxReinde
 
 http -u "$ADMIN" "$BASE/simple-local/a-1.0.tgz"
 cmp -s "$WORK/body" "$WORK/a-1.0.tgz"; same=$?
-DETAIL="GET $CODE, content identical: $([ $same = 0 ] && echo yes || echo no)"
+DETAIL="GET $CODE, content identical: $([[ $same = 0 ]] && echo yes || echo no)"
 check "R6.stored-artifact-still-served" test "$CODE" = 200 -a "$same" = 0
 
 http -u "$ADMIN" -X PUT -T "$WORK/notes.txt" "$BASE/simple-local/notes.txt"
@@ -281,4 +281,4 @@ echo
 echo "== run-it summary ($(date -u +%Y-%m-%dT%H:%M:%SZ)) stock=$STOCK_DIGEST fork=$FORK_ID"
 for line in "${RESULTS[@]}"; do echo "$line"; done
 echo "== $PASSED passed, $FAILED failed"
-[ "$FAILED" = 0 ]
+[[ "$FAILED" = 0 ]]

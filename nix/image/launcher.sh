@@ -38,12 +38,12 @@ mkdir -p "$etc/security" "$etc/artifactory/plugins" "$temp" "$var/log" "$var/dat
 
 random_key() { od -An -tx1 -N32 /dev/urandom | tr -d ' \n'; }
 write_key() { # write_key <file> <value or empty>
-    [ -s "$1" ] && return 0
+    [[ -s "$1" ]] && return 0
     (umask 077 && printf '%s' "${2:-$(random_key)}" > "$1")
 }
 write_key "$etc/security/master.key" "${JF_SHARED_SECURITY_MASTERKEY:-}"
 
-if [ ! -e "$etc/system.yaml" ]; then
+if [[ ! -e "$etc/system.yaml" ]]; then
     cat > "$etc/system.yaml" <<EOF
 # Written by the image's launcher on first start; edit freely, it is not rewritten.
 configVersion: 1
@@ -61,7 +61,7 @@ EOF
 fi
 
 for plugin in "$home"/plugins/*; do
-    [ -f "$plugin" ] || continue
+    [[ -f "$plugin" ]] || continue
     name=$(basename "$plugin")
     rm -f "$etc/artifactory/plugins/$name"
     cp "$plugin" "$etc/artifactory/plugins/$name"
