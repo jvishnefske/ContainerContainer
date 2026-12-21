@@ -37,6 +37,7 @@ import zipfile
 
 ZSTD_LAYER = "application/vnd.oci.image.layer.v1.tar+zstd"
 NIX_STORE = "/nix/store"
+BLOBS_SHA256_PREFIX = "blobs/sha256/"
 
 
 def confined(path):
@@ -52,64 +53,67 @@ def fail(msg):
     sys.exit(f"image check failed: {msg}")
 
 
-def main(archive, expect_file):
-    archive, expect_file = confined(archive), confined(expect_file)
-    with open(expect_file) as f:
-        expect = json.load(f)
+def blob_path(digest):
+    return BLOBS_SHA256_PREFIX + digest.split(":")[1]
+
+
+def load_archive_blobs(archive):
     with tarfile.open(archive) as t:
-        blobs = {}
-        for m in t.getmembers():
-            if m.isfile():
-                blobs[m.name] = t.extractfile(m).read()
+        return {m.name: t.extractfile(m).read() for m in t.getmembers() if m.isfile()}
+
+
+def verify_oci_metadata(blobs):
     layout = json.loads(blobs["oci-layout"])
     if layout != {"imageLayoutVersion": "1.0.0"}:
         fail(f"oci-layout {layout}")
     for name, data in blobs.items():
-        if name.startswith("blobs/sha256/") and hashlib.sha256(data).hexdigest() != name.rsplit("/", 1)[1]:
+        if name.startswith(BLOBS_SHA256_PREFIX) and hashlib.sha256(data).hexdigest() != name.rsplit("/", 1)[1]:
             fail(f"blob {name} does not match its digest")
     index = json.loads(blobs["index.json"])
     [desc] = index["manifests"]
-    manifest = json.loads(blobs["blobs/sha256/" + desc["digest"].split(":")[1]])
-    config = json.loads(blobs["blobs/sha256/" + manifest["config"]["digest"].split(":")[1]])
+    manifest = json.loads(blobs[blob_path(desc["digest"])])
+    config = json.loads(blobs[blob_path(manifest["config"]["digest"])])
     docker = json.loads(blobs["manifest.json"])
-    if docker[0]["Config"] != "blobs/sha256/" + manifest["config"]["digest"].split(":")[1]:
+    if docker[0]["Config"] != blob_path(manifest["config"]["digest"]):
         fail("manifest.json names another config")
-    if docker[0]["Layers"] != ["blobs/sha256/" + l["digest"].split(":")[1] for l in manifest["layers"]]:
+    if docker[0]["Layers"] != [blob_path(l["digest"]) for l in manifest["layers"]]:
         fail("manifest.json names other layers")
     check_names(docker[0]["RepoTags"], desc.get("annotations", {}))
+    return manifest, config
 
-    paths = {}  # path -> TarInfo (last layer wins)
-    contents = {}  # path -> bytes, for regular files under the noAccess scan and launcher prefixes
-    scanned = tuple(p + "/" for p in expect["noAccess"]["scan"] + expect["noAccess"]["launcher"])
-    elf = []
-    if len(manifest["layers"]) != len(expect["layers"]):
-        fail(f"{len(manifest['layers'])} layers, expected {len(expect['layers'])}")
-    for i, (layer, diff_id, want) in enumerate(zip(manifest["layers"], config["rootfs"]["diff_ids"], expect["layers"])):
-        if layer["mediaType"] != ZSTD_LAYER:
-            fail(f"layer {i} has media type {layer['mediaType']}")
-        raw = subprocess.run(["zstd", "-d", "-q", "-c"], input=blobs["blobs/sha256/" + layer["digest"].split(":")[1]],
-                             stdout=subprocess.PIPE, check=True).stdout
-        if "sha256:" + hashlib.sha256(raw).hexdigest() != diff_id:
-            fail(f"layer {i} does not match diff_id {diff_id}")
-        stores = set()
-        with tarfile.open(fileobj=io.BytesIO(raw)) as lt:
-            for m in lt.getmembers():
-                p = "/" + m.name.lstrip("./")
-                paths[p.rstrip("/") or "/"] = m
-                parts = p.split("/")
-                if len(parts) > 3 and parts[1] == "nix" and parts[2] == "store":
-                    stores.add(parts[3])
-                if m.isfile() and m.size >= 4 and lt.extractfile(m).read(4) == b"\x7fELF":
-                    elf.append(p)
-                if m.isfile() and p.startswith(scanned):
-                    contents[p] = lt.extractfile(m).read()
-        if want == "customisation":
-            if stores:
-                fail(f"layer {i} (customisation) holds store paths {sorted(stores)}")
-        elif not any(want in s for s in stores):
-            fail(f"layer {i} holds {sorted(stores)}, none of them a {want}")
-        print(f"layer {i}: {want} ok ({layer['size']} bytes zstd, {len(raw)} bytes tar)")
 
+def inspect_layer(i, layer, diff_id, want, blobs, scanned, paths, contents, elf):
+    if layer["mediaType"] != ZSTD_LAYER:
+        fail(f"layer {i} has media type {layer['mediaType']}")
+    raw = subprocess.run(["zstd", "-d", "-q", "-c"], input=blobs[blob_path(layer["digest"])],
+                         stdout=subprocess.PIPE, check=True).stdout
+    if "sha256:" + hashlib.sha256(raw).hexdigest() != diff_id:
+        fail(f"layer {i} does not match diff_id {diff_id}")
+    stores = set()
+    with tarfile.open(fileobj=io.BytesIO(raw)) as lt:
+        for m in lt.getmembers():
+            p = "/" + m.name.lstrip("./")
+            paths[p.rstrip("/") or "/"] = m
+            parts = p.split("/")
+            if len(parts) > 3 and parts[1] == "nix" and parts[2] == "store":
+                stores.add(parts[3])
+            if m.isfile() and m.size >= 4 and lt.extractfile(m).read(4) == b"\x7fELF":
+                elf.append(p)
+            if m.isfile() and p.startswith(scanned):
+                contents[p] = lt.extractfile(m).read()
+    check_layer_stores(i, want, stores)
+    print(f"layer {i}: {want} ok ({layer['size']} bytes zstd, {len(raw)} bytes tar)")
+
+
+def check_layer_stores(i, want, stores):
+    if want == "customisation":
+        if stores:
+            fail(f"layer {i} (customisation) holds store paths {sorted(stores)}")
+    elif not any(want in s for s in stores):
+        fail(f"layer {i} holds {sorted(stores)}, none of them a {want}")
+
+
+def check_paths_and_config(expect, config, paths, elf):
     for p in expect["files"]:
         if p not in paths:
             fail(f"missing {p}")
@@ -133,6 +137,26 @@ def main(archive, expect_file):
         fail(f"{expect['var']} is not a directory owned by {expect['uid']}")
     if expect["var"] not in config["config"].get("Volumes", {}):
         fail(f"{expect['var']} is not a volume")
+    return jars
+
+
+def main(archive, expect_file):
+    archive, expect_file = confined(archive), confined(expect_file)
+    with open(expect_file) as f:
+        expect = json.load(f)
+    blobs = load_archive_blobs(archive)
+    manifest, config = verify_oci_metadata(blobs)
+
+    paths = {}  # path -> TarInfo (last layer wins)
+    contents = {}  # path -> bytes, for regular files under the noAccess scan and launcher prefixes
+    scanned = tuple(p + "/" for p in expect["noAccess"]["scan"] + expect["noAccess"]["launcher"])
+    elf = []
+    if len(manifest["layers"]) != len(expect["layers"]):
+        fail(f"{len(manifest['layers'])} layers, expected {len(expect['layers'])}")
+    for i, (layer, diff_id, want) in enumerate(zip(manifest["layers"], config["rootfs"]["diff_ids"], expect["layers"])):
+        inspect_layer(i, layer, diff_id, want, blobs, scanned, paths, contents, elf)
+
+    jars = check_paths_and_config(expect, config, paths, elf)
     check_no_access(expect["noAccess"], config["config"], contents)
     print(f"{len(paths)} paths, {len(jars)} jars, {len(elf)} ELF files, user {expect['user']}: ok")
 
@@ -158,6 +182,22 @@ def check_names(repo_tags, annotations):
     print(f"image names: {repo_tag} in manifest.json, {want} in index.json: ok")
 
 
+def iter_entry_blobs(path, data):
+    if not path.endswith(".jar"):
+        return [(path, data)]
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        return [(f"{path}!{n}", z.read(n)) for n in z.namelist() if not n.endswith("/")]
+
+
+def scan_blob(name, blob, credentials, launcher_patterns):
+    for r in credentials:
+        if r.search(blob):
+            fail(f"{name} contains the default credential pattern {r.pattern.decode()}")
+    for r in launcher_patterns:
+        if r.search(blob):
+            fail(f"{name} contains Access configuration {r.pattern.decode()}")
+
+
 def check_no_access(rules, image_config, contents):
     """No Access endpoint, join key or default administrator credential anywhere in the image's config or files."""
     env = {e.split("=", 1)[0] for e in image_config.get("Env", [])}
@@ -173,19 +213,10 @@ def check_no_access(rules, image_config, contents):
     launcher_prefixes = tuple(p + "/" for p in rules["launcher"])
     scanned = 0
     for path, data in contents.items():
-        blobs = [(path, data)]
-        if path.endswith(".jar"):
-            with zipfile.ZipFile(io.BytesIO(data)) as z:
-                blobs = [(f"{path}!{n}", z.read(n)) for n in z.namelist() if not n.endswith("/")]
-        for name, blob in blobs:
+        extra = launcher if path.startswith(launcher_prefixes) else ()
+        for name, blob in iter_entry_blobs(path, data):
             scanned += 1
-            for r in credentials:
-                if r.search(blob):
-                    fail(f"{name} contains the default credential pattern {r.pattern.decode()}")
-            if path.startswith(launcher_prefixes):
-                for r in launcher:
-                    if r.search(blob):
-                        fail(f"{name} contains Access configuration {r.pattern.decode()}")
+            scan_blob(name, blob, credentials, extra)
     print(f"no Access configuration: env clean, {scanned} files and jar entries free of default credentials: ok")
 
 

@@ -93,6 +93,7 @@ jobs:
           esac
           case "$seconds" in
             ''|*[!0-9]*) echo "seconds must be a whole number, not '$seconds'" >&2; exit 1 ;;
+            *) ;;
           esac
           failed=""
           for target in \
