@@ -32,6 +32,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.Mockito;
 import org.mockito.MockitoAnnotations;
+import org.slf4j.MDC;
 
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
@@ -82,6 +83,9 @@ class MoveArtifactServiceTest {
 
     @BeforeEach
     void setUp() {
+        // Other tests in the module may leak MDC values (e.g. PACKAGE='generic'); newScope() restores
+        // rather than clears them, so start from a clean MDC.
+        MDC.clear();
         autoCloseable = MockitoAnnotations.openMocks(this);
         service = new MoveArtifactService(repositoryService, authorizationService, securityService);
         ArtifactoryContextThreadBinder.bind(artifactoryContext);
@@ -102,6 +106,7 @@ class MoveArtifactServiceTest {
         autoCloseable.close();
         ArtifactoryContextThreadBinder.unbind();
         ArtifactoryHome.unbind();
+        MDC.clear();
     }
 
     private CopyMoveArtifact createMoveArtifact() {
