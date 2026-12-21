@@ -14,7 +14,7 @@ log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
 "$NIX" build .#jarsBuild.fetchedMavenDeps --no-link -L >"$log" 2>&1 || true
 hash="$(sed -n 's/.*got: *\(sha256-[A-Za-z0-9+/=]*\).*/\1/p' "$log" | tail -n 1)"
-if [ -z "$hash" ]; then
+if [[ -z "$hash" ]]; then
     tail -n 60 "$log" >&2
     echo "update-mvn-hash: no hash in the build output (see above); nix/mvn-hash.txt is left empty" >&2
     exit 1

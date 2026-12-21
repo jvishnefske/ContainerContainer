@@ -6,7 +6,7 @@ runBuild() {
     echo "Log in $logFile"
     mvn -Prelease clean install $1 > ${logFile} 2>&1
     res=$?
-    if [ ${res} -ne $2 ]; then
+    if [[ ${res} -ne $2 ]]; then
         tail ${logFile}
         echo "ERROR: Maven build return was $res not the expected $2"
         exit 1

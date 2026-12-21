@@ -40,6 +40,9 @@ CONFIG = "application/vnd.oci.image.config.v1+json"
 
 
 NIX_STORE = "/nix/store"
+DOCKER_IO = "docker.io"
+DIGEST_PREFIX = "sha256:"
+BLOB_DIR = "blobs/sha256/"
 
 
 def confined(path):
@@ -85,10 +88,10 @@ def qualified_name(repo_tag):
     name, tag = repo_tag.rsplit(":", 1)
     first, slash, rest = name.partition("/")
     if not slash or not ("." in first or ":" in first or first == "localhost" or first != first.lower()):
-        domain, rest = "docker.io", name
+        domain, rest = DOCKER_IO, name
     else:
-        domain = "docker.io" if first == "index.docker.io" else first
-    if domain == "docker.io" and "/" not in rest:
+        domain = DOCKER_IO if first == "index.docker.io" else first
+    if domain == DOCKER_IO and "/" not in rest:
         rest = "library/" + rest
     return f"{domain}/{rest}:{tag}"
 
@@ -125,18 +128,18 @@ def main(archive, out, sizes, level):
     report = []
     for i, (layer, diff_id) in enumerate(zip(docker_manifest["Layers"], diff_ids)):
         src = os.path.join(work, layer)
-        if "sha256:" + sha256_file(src) != diff_id:
+        if DIGEST_PREFIX + sha256_file(src) != diff_id:
             sys.exit(f"layer {layer} does not match its diff_id {diff_id}")
         dst = src + ".zst"
         subprocess.run([zstd, f"-{level}", "-T0", "-q", "--no-progress", "-c", src],
                        stdout=open(dst, "wb"), check=True)
-        digest = "sha256:" + sha256_file(dst)
+        digest = DIGEST_PREFIX + sha256_file(dst)
         size = os.path.getsize(dst)
         blobs[digest] = dst
         layers.append({"mediaType": ZSTD_LAYER, "digest": digest, "size": size})
         report.append(f"{i}\t{os.path.getsize(src)}\t{size}\t{digest}\t{main_path(src)}")
 
-    config_digest = "sha256:" + hashlib.sha256(config_bytes).hexdigest()
+    config_digest = DIGEST_PREFIX + hashlib.sha256(config_bytes).hexdigest()
     manifest = {
         "schemaVersion": 2,
         "mediaType": MANIFEST,
@@ -144,7 +147,7 @@ def main(archive, out, sizes, level):
         "layers": layers,
     }
     manifest_bytes = dumps(manifest)
-    manifest_digest = "sha256:" + hashlib.sha256(manifest_bytes).hexdigest()
+    manifest_digest = DIGEST_PREFIX + hashlib.sha256(manifest_bytes).hexdigest()
     [repo_tag] = docker_manifest["RepoTags"]
     tag = repo_tag.rsplit(":", 1)[1]
     index = {
@@ -161,9 +164,9 @@ def main(archive, out, sizes, level):
         }],
     }
     docker_save = [{
-        "Config": "blobs/sha256/" + config_digest.split(":")[1],
+        "Config": BLOB_DIR + config_digest.split(":")[1],
         "RepoTags": [repo_tag],
-        "Layers": ["blobs/sha256/" + l["digest"].split(":")[1] for l in layers],
+        "Layers": [BLOB_DIR + l["digest"].split(":")[1] for l in layers],
     }]
 
     def add_bytes(t, name, data):
@@ -184,10 +187,10 @@ def main(archive, out, sizes, level):
         add_bytes(t, "manifest.json", dumps(docker_save))
         add_dir(t, "blobs")
         add_dir(t, "blobs/sha256")
-        add_bytes(t, "blobs/sha256/" + config_digest.split(":")[1], config_bytes)
-        add_bytes(t, "blobs/sha256/" + manifest_digest.split(":")[1], manifest_bytes)
+        add_bytes(t, BLOB_DIR + config_digest.split(":")[1], config_bytes)
+        add_bytes(t, BLOB_DIR + manifest_digest.split(":")[1], manifest_bytes)
         for digest in sorted(blobs):
-            info = tarfile.TarInfo("blobs/sha256/" + digest.split(":")[1])
+            info = tarfile.TarInfo(BLOB_DIR + digest.split(":")[1])
             info.size = os.path.getsize(blobs[digest])
             info.mode = 0o644
             with open(blobs[digest], "rb") as f:

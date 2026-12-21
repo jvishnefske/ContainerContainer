@@ -54,7 +54,7 @@ DETAIL=""
 
 say() { echo "run-min-it: $*" >&2; }
 record() { # record <PASS|FAIL> <name> <detail>
-    if [ "$1" = PASS ]; then PASSED=$((PASSED + 1)); else FAILED=$((FAILED + 1)); fi
+    if [[ "$1" = PASS ]]; then PASSED=$((PASSED + 1)); else FAILED=$((FAILED + 1)); fi
     echo "$1 $2${3:+ - $3}"
 }
 check() { # check <name> <condition-command...>; the detail is taken from $DETAIL
@@ -94,12 +94,12 @@ sha() { echo "sha256:$(sha256sum "$1" | cut -d' ' -f1)"; }
 
 wait_for_ping() { # bounded by STARTUP_TIMEOUT
     local waited=0
-    while [ "$waited" -lt "$STARTUP_TIMEOUT" ]; do
-        if [ "$(docker inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null)" != true ]; then
+    while [[ "$waited" -lt "$STARTUP_TIMEOUT" ]]; do
+        if [[ "$(docker inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null)" != true ]]; then
             say "$NAME is not running"; return 1
         fi
         http "$BASE/api/system/ping"
-        if [ "$CODE" = 200 ] && [ "$(cat "$WORK/body")" = OK ]; then say "$NAME answered ping after ${waited}s"; return 0; fi
+        if [[ "$CODE" = 200 ]] && [[ "$(cat "$WORK/body")" = OK ]]; then say "$NAME answered ping after ${waited}s"; return 0; fi
         sleep 5; waited=$((waited + 5))
     done
     say "$NAME did not answer ping within ${STARTUP_TIMEOUT}s"; return 1
@@ -111,22 +111,22 @@ for tool in docker curl jq ss base64 openssl sha256sum; do
 done
 
 leftovers="$(docker ps -a --filter "name=^rt-min-it" --format '{{.Names}}')"
-[ -z "$leftovers" ] || say "removing leftovers: $leftovers"
+[[ -z "$leftovers" ]] || say "removing leftovers: $leftovers"
 remove_all
 
 # Pick the first port from 18240 with no local listener (reads this host's socket table; sends no traffic).
 PORT=18240
 while ss -ltnH "sport = :$PORT" | grep -q .; do
     PORT=$((PORT + 1))
-    [ "$PORT" -le 18259 ] || { say "no free port in 18240-18259 on this host"; exit 1; }
+    [[ "$PORT" -le 18259 ]] || { say "no free port in 18240-18259 on this host"; exit 1; }
 done
 REG="http://127.0.0.1:$PORT"
 BASE="$REG/artifactory"
 say "using $BASE"
 
-if [ -n "${IMAGE_TAR:-}" ]; then
+if [[ -n "${IMAGE_TAR:-}" ]]; then
     docker load -i "$IMAGE_TAR" > "$WORK/load.out" || { say "docker load $IMAGE_TAR failed"; exit 1; }
-elif [ "${SKIP_BUILD:-0}" != 1 ]; then
+elif [[ "${SKIP_BUILD:-0}" != 1 ]]; then
     command -v nix >/dev/null || { say "missing tool: nix (or set IMAGE_TAR / SKIP_BUILD=1)"; exit 1; }
     nix build -L "$ROOT#oci-example" --out-link "$WORK/oci" || { say "nix build .#oci-example failed"; exit 1; }
     docker load -i "$WORK"/oci/*.oci.tar > "$WORK/load.out" || { say "docker load failed"; exit 1; }
@@ -237,7 +237,7 @@ as_admin -X POST -d username=admin -d scope=member-of-groups:readers -d expires_
 mint="$CODE"; TOKEN="$(jq -r '.access_token // empty' "$WORK/body" 2>/dev/null)"
 http -H "Authorization: Bearer $TOKEN" "$BASE/api/repositories"; use="$CODE"
 http -H "Authorization: Bearer ${TOKEN}x" "$BASE/api/repositories/min-generic"; bad="$CODE"
-DETAIL="mint $mint (token ${#TOKEN} chars$([ -n "$TOKEN" ] || printf ', %s' "$(tr -d '\n' < "$WORK/body" | head -c 300)")), Bearer use $use, tampered token $bad"
+DETAIL="mint $mint (token ${#TOKEN} chars$([[ -n "$TOKEN" ]] || printf ', %s' "$(tr -d '\n' < "$WORK/body" | head -c 300)")), Bearer use $use, tampered token $bad"
 check "N3.token-mint-and-bearer-use" eval '[ "$mint" = 200 ] && [ -n "$TOKEN" ] && [ "$use" = 200 ] && [ "$bad" = 401 ]'
 
 # --- Plugins: Groovy OCI registry -----------------------------------------------------------------------------------
@@ -255,7 +255,7 @@ pushed=0
 for b in cfg layer; do
     as_admin -X POST -H 'Content-Type: application/octet-stream' --data-binary "@$WORK/$b" \
         "$REG/v2/oci-local/min/blobs/uploads/?digest=$(sha "$WORK/$b")"
-    [ "$CODE" = 201 ] && pushed=$((pushed + 1))
+    [[ "$CODE" = 201 ]] && pushed=$((pushed + 1))
 done
 printf '{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json","config":{"mediaType":"application/vnd.oci.image.config.v1+json","digest":"%s","size":2},"layers":[{"mediaType":"application/vnd.oci.image.layer.v1.tar","digest":"%s","size":4096}]}' \
     "$(sha "$WORK/cfg")" "$(sha "$WORK/layer")" > "$WORK/manifest.json"
@@ -315,4 +315,4 @@ fi
 
 echo
 say "$PASSED passed, $FAILED failed"
-[ "$FAILED" = 0 ]
+[[ "$FAILED" = 0 ]]
