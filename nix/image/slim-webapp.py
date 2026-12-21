@@ -96,11 +96,11 @@ def process_jar(jar, lib, fork_out, third_out, rules):
     if signed:
         shutil.copyfile(src, dst)
         print(f"signed, copied unchanged: {jar}")
-        return is_fork
-    prefixes = rules["uiPrefixes"] if jar == rules["uiJar"] else []
-    n, size = rewrite(src, dst, prefixes, rules["nativeKeep"])
-    if n:
-        print(f"stripped {n} entries ({size // 1024} KiB) from {jar}")
+    else:
+        prefixes = rules["uiPrefixes"] if jar == rules["uiJar"] else []
+        n, size = rewrite(src, dst, prefixes, rules["nativeKeep"])
+        if n:
+            print(f"stripped {n} entries ({size // 1024} KiB) from {jar}")
     return is_fork
 
 

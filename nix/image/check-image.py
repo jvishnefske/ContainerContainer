@@ -113,7 +113,7 @@ def check_layer_stores(i, want, stores):
         fail(f"layer {i} holds {sorted(stores)}, none of them a {want}")
 
 
-def check_paths_and_config(expect, config, paths, elf):
+def check_paths(expect, paths, elf):
     for p in expect["files"]:
         if p not in paths:
             fail(f"missing {p}")
@@ -130,6 +130,10 @@ def check_paths_and_config(expect, config, paths, elf):
     for p in elf:
         if not any(p.startswith(prefix + "/") for prefix in expect["elfPrefixes"]):
             fail(f"ELF file {p} outside the JRE and busybox closure")
+    return jars
+
+
+def check_image_config(expect, config, paths):
     if config["config"].get("User") != expect["user"]:
         fail(f"image user {config['config'].get('User')}, expected {expect['user']}")
     var = paths.get(expect["var"])
@@ -137,6 +141,11 @@ def check_paths_and_config(expect, config, paths, elf):
         fail(f"{expect['var']} is not a directory owned by {expect['uid']}")
     if expect["var"] not in config["config"].get("Volumes", {}):
         fail(f"{expect['var']} is not a volume")
+
+
+def check_paths_and_config(expect, config, paths, elf):
+    jars = check_paths(expect, paths, elf)
+    check_image_config(expect, config, paths)
     return jars
 
 
