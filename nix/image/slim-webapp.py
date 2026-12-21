@@ -87,6 +87,29 @@ def rewrite(src, dst, ui_prefixes, native_keep):
     return dropped, dropped_bytes
 
 
+def copy_or_rewrite(src, dst, jar, rules, native_keep):
+    """copies a signed jar unchanged, otherwise writes it slimmed."""
+    with zipfile.ZipFile(src) as z:
+        signed = is_signed(z.namelist())
+    if signed:
+        shutil.copyfile(src, dst)
+        print(f"signed, copied unchanged: {jar}")
+        return
+    prefixes = rules["uiPrefixes"] if jar == rules["uiJar"] else []
+    n, size = rewrite(src, dst, prefixes, native_keep)
+    if n:
+        print(f"stripped {n} entries ({size // 1024} KiB) from {jar}")
+
+
+def check_rules(rules, drop, jars):
+    """exits when the drop rules or the UI jar name a jar the WAR does not have."""
+    missing = sorted(drop - set(jars))
+    if missing:
+        sys.exit(f"drop rules name jars the WAR does not have: {missing}")
+    if rules["uiJar"] not in jars:
+        sys.exit(f"no UI jar {rules['uiJar']} in the WAR")
+
+
 def main(war, rules_file, fork_out, third_out):
     war, rules_file, fork_out, third_out = (confined(p) for p in (war, rules_file, fork_out, third_out))
     with open(rules_file) as f:
@@ -99,11 +122,7 @@ def main(war, rules_file, fork_out, third_out):
     for other in sorted(set(os.listdir(lib)) - set(jars)):
         print(f"left out (not a jar): WEB-INF/lib/{other}")
 
-    missing = sorted(drop - set(jars))
-    if missing:
-        sys.exit(f"drop rules name jars the WAR does not have: {missing}")
-    if rules["uiJar"] not in jars:
-        sys.exit(f"no UI jar {rules['uiJar']} in the WAR")
+    check_rules(rules, drop, jars)
 
     os.makedirs(os.path.join(fork_out, "WEB-INF", "lib"))
     os.makedirs(third_out)
@@ -118,16 +137,7 @@ def main(war, rules_file, fork_out, third_out):
         is_fork = is_fork_jar(jar, fork_jar)
         forks += is_fork
         dst = os.path.join(fork_out, "WEB-INF", "lib", jar) if is_fork else os.path.join(third_out, jar)
-        with zipfile.ZipFile(src) as z:
-            signed = is_signed(z.namelist())
-        if signed:
-            shutil.copyfile(src, dst)
-            print(f"signed, copied unchanged: {jar}")
-            continue
-        prefixes = rules["uiPrefixes"] if jar == rules["uiJar"] else []
-        n, size = rewrite(src, dst, prefixes, native_keep)
-        if n:
-            print(f"stripped {n} entries ({size // 1024} KiB) from {jar}")
+        copy_or_rewrite(src, dst, jar, rules, native_keep)
     if forks == 0:
         sys.exit("no fork jars matched forkJar")
 

@@ -67,6 +67,9 @@ check_status() {
       ;;
     "503")
       exit_error "Received 503 from Artifactory: Please check configurations."
+      ;;
+    *)
+      ;;
   esac
 }
 

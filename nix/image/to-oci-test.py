@@ -9,14 +9,16 @@
 import importlib.util
 import sys
 
+LIBRARY_IMAGE = "docker.io/library/containercontainer:1"
+
 CASES = {
     "containercontainer:7.161.26-cc.1": "docker.io/library/containercontainer:7.161.26-cc.1",
     "containercontainer:7.161.26-cc.1-example": "docker.io/library/containercontainer:7.161.26-cc.1-example",
     "team/containercontainer:1": "docker.io/team/containercontainer:1",
     "team/sub/containercontainer:1": "docker.io/team/sub/containercontainer:1",
-    "docker.io/containercontainer:1": "docker.io/library/containercontainer:1",
-    "docker.io/library/containercontainer:1": "docker.io/library/containercontainer:1",
-    "index.docker.io/containercontainer:1": "docker.io/library/containercontainer:1",
+    "docker.io/containercontainer:1": LIBRARY_IMAGE,
+    LIBRARY_IMAGE: LIBRARY_IMAGE,
+    "index.docker.io/containercontainer:1": LIBRARY_IMAGE,
     "ghcr.io/team/containercontainer:1": "ghcr.io/team/containercontainer:1",
     "registry.example/containercontainer:1": "registry.example/containercontainer:1",
     "localhost/containercontainer:1": "localhost/containercontainer:1",

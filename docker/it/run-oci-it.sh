@@ -64,7 +64,7 @@ RESULTS=()
 say() { echo "run-oci-it: $*" >&2; }
 record() { # record <PASS|FAIL> <name> <detail>
     RESULTS+=("$1 $2${3:+ - $3}")
-    if [ "$1" = PASS ]; then PASSED=$((PASSED + 1)); else FAILED=$((FAILED + 1)); fi
+    if [[ "$1" = PASS ]]; then PASSED=$((PASSED + 1)); else FAILED=$((FAILED + 1)); fi
     echo "$1 $2${3:+ - $3}"
 }
 check() { # check <name> <condition-command...>; the detail is taken from $DETAIL
@@ -91,7 +91,7 @@ cleanup() {
     fi
     cp "$WORK"/*.log "$LOG_DIR/" 2>/dev/null || true
     remove_all
-    if [ -n "${PORT:-}" ]; then
+    if [[ -n "${PORT:-}" ]]; then
         docker images --format '{{.Repository}}:{{.Tag}}' | grep "^127.0.0.1:$PORT/" | xargs -r docker rmi -f >/dev/null 2>&1
         docker images --format '{{.Repository}}@{{.Digest}}' | grep "^127.0.0.1:$PORT/" | xargs -r docker rmi -f >/dev/null 2>&1
     fi
@@ -118,12 +118,12 @@ as_admin() { http -u "$OCIADMIN_USER:$OCIADMIN_PASS" "$@"; }
 
 wait_for_ping() { # bounded by STARTUP_TIMEOUT
     local waited=0
-    while [ "$waited" -lt "$STARTUP_TIMEOUT" ]; do
-        if [ "$(docker inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null)" != true ]; then
+    while [[ "$waited" -lt "$STARTUP_TIMEOUT" ]]; do
+        if [[ "$(docker inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null)" != true ]]; then
             say "$NAME is not running"; return 1
         fi
         http "$BASE/api/system/ping"
-        if [ "$CODE" = 200 ] && [ "$(body)" = OK ]; then say "$NAME answered ping after ${waited}s"; return 0; fi
+        if [[ "$CODE" = 200 ]] && [[ "$(body)" = OK ]]; then say "$NAME answered ping after ${waited}s"; return 0; fi
         sleep 5; waited=$((waited + 5))
     done
     say "$NAME did not answer ping within ${STARTUP_TIMEOUT}s"; return 1
@@ -140,27 +140,27 @@ push_blob() { # push_blob <name> <file>: monolithic POST as ociadmin; sets CODE
 }
 
 # --- Setup --------------------------------------------------------------------------------------------------------
-[ -f "$PLUGIN_SRC" ] || { say "missing $PLUGIN_SRC"; exit 1; }
+[[ -f "$PLUGIN_SRC" ]] || { say "missing $PLUGIN_SRC"; exit 1; }
 for tool in docker podman curl jq python3 ss openssl; do
     command -v "$tool" >/dev/null || { say "missing tool: $tool"; exit 1; }
 done
 
 leftovers="$(docker ps -a --filter "name=^rt-oci-it" --format '{{.Names}}')"
-[ -z "$leftovers" ] || say "removing leftovers: $leftovers"
+[[ -z "$leftovers" ]] || say "removing leftovers: $leftovers"
 remove_all
 
 # Pick the first port from 18182 with no local listener (reads this host's socket table; sends no traffic).
 PORT=18182
 while ss -ltnH "sport = :$PORT" | grep -q .; do
     PORT=$((PORT + 1))
-    [ "$PORT" -le 18199 ] || { say "no free port in 18182-18199 on this host"; exit 1; }
+    [[ "$PORT" -le 18199 ]] || { say "no free port in 18182-18199 on this host"; exit 1; }
 done
 REG="http://127.0.0.1:$PORT"
 HOSTPORT="127.0.0.1:$PORT"
 BASE="$REG/artifactory"
 say "using $REG"
 
-if [ "${SKIP_BUILD:-0}" != 1 ]; then
+if [[ "${SKIP_BUILD:-0}" != 1 ]]; then
     "$ROOT/docker/build-overlay.sh" "$IMAGE" || { say "overlay build failed"; exit 1; }
 fi
 docker image inspect "$IMAGE" >/dev/null || { say "no image $IMAGE"; exit 1; }
@@ -194,22 +194,22 @@ for u in "$OCIADMIN_USER:$OCIADMIN_PASS:true" "$DEPLOYER_USER:$DEPLOYER_PASS:fal
     IFS=: read -r user pass isadmin <<< "$u"
     temp="$(ia_password)"
     ui_post users "{\"name\":\"$user\",\"password\":\"$temp\",\"email\":\"$user@example.invalid\",\"admin\":$isadmin}"
-    [ "$CODE" = 201 ] || continue
+    [[ "$CODE" = 201 ]] || continue
     jq -n --arg u "$user" --arg o "$temp" --arg p "$pass" \
         '{userName: $u, oldPassword: $o, newPassword1: $p, newPassword2: $p}' > "$WORK/change.json"
     http -u "$user:$temp" -X POST -H 'Content-Type: application/json' --data-binary "@$WORK/change.json" \
         "$BASE/api/security/users/authorization/changePassword"
-    [ "$CODE" = 200 ] && created_users=$((created_users + 1))
+    [[ "$CODE" = 200 ]] && created_users=$((created_users + 1))
 done
 permission() { # permission <name> <user> <actions json array> <repo>
     ui_post permissiontargets "{\"name\":\"$1\",\"repoPermission\":{\"repoKeys\":[\"$4\"],\"includePatterns\":[\"**\"],
         \"excludePatterns\":[],\"userPermissionActions\":[{\"principal\":\"$2\",\"actions\":$3}],
         \"groupPermissionActions\":[]}}"
-    [ "$CODE" = 201 ]
+    [[ "$CODE" = 201 ]]
 }
 permission oci-it-reader "$READER_USER" '["read"]' oci-local && permission oci-it-deployer "$DEPLOYER_USER" \
     '["read","upload"]' oci-local; perms=$?
-DETAIL="$created_users users, permission targets $([ $perms = 0 ] && echo created || echo failed)"
+DETAIL="$created_users users, permission targets $([[ $perms = 0 ]] && echo created || echo failed)"
 check "setup.users-and-permissions" test "$created_users" = 3 -a "$perms" = 0
 
 # --- GET /v2/ (Java ping) and anonymous challenge (O10) ---------------------------------------------------------
@@ -292,7 +292,7 @@ for kind in oci:application/vnd.oci.image.index.v1+json docker:application/vnd.d
     children_ok=0
     for child in $(jq -r '.manifests[].digest' "$WORK/body" 2>/dev/null); do
         c="$(curl -s -o /dev/null -w '%{http_code}' -u "$OCIADMIN_USER:$OCIADMIN_PASS" "$REG/v2/oci-local/multi/manifests/$child")"
-        [ "$c" = 200 ] && children_ok=$((children_ok + 1))
+        [[ "$c" = 200 ]] && children_ok=$((children_ok + 1))
     done
     DETAIL="Content-Type $(hdr Content-Type), platforms $archs, $children_ok children served"
     check "O6.$tag-list-served-with-its-media-type" eval '[ "$(hdr Content-Type)" = "$type" ] && [ "$archs" = amd64,arm64 ] && [ "$children_ok" = 2 ]'
@@ -325,7 +325,7 @@ check "O2.post-then-put-201" eval '[ "$CODE" = 201 ] && [ "$(hdr Docker-Content-
 
 head -c 1024 /dev/urandom > "$WORK/wrong.bin"
 CLAIMED="$(sha "$WORK/mono2.bin" | sed 's/.$/0/')"
-[ "$CLAIMED" != "$(sha "$WORK/mono2.bin")" ] || CLAIMED="$(sha "$WORK/mono2.bin" | sed 's/.$/1/')"
+[[ "$CLAIMED" != "$(sha "$WORK/mono2.bin")" ]] || CLAIMED="$(sha "$WORK/mono2.bin" | sed 's/.$/1/')"
 as_admin -X POST -H "$OCTET" --data-binary "@$WORK/wrong.bin" "$REG/v2/oci-local/curl/blobs/uploads/?digest=$CLAIMED"
 DETAIL="POST $CODE $(err_code)"
 check "O2.digest-mismatch-400-DIGEST_INVALID" eval '[ "$CODE" = 400 ] && [ "$(err_code)" = DIGEST_INVALID ]'
@@ -337,7 +337,7 @@ head -c 67108864 /dev/urandom > "$WORK/large.bin"
 push_blob curl "$WORK/large.bin"
 c1="$CODE"
 curl -s -m 300 -u "$OCIADMIN_USER:$OCIADMIN_PASS" "$REG/v2/oci-local/curl/blobs/$(sha "$WORK/large.bin")" | sha256sum | cut -d' ' -f1 > "$WORK/large.sha"
-DETAIL="POST $c1, pulled sha256 matches: $([ "sha256:$(cat "$WORK/large.sha")" = "$(sha "$WORK/large.bin")" ] && echo yes || echo no)"
+DETAIL="POST $c1, pulled sha256 matches: $([[ "sha256:$(cat "$WORK/large.sha")" = "$(sha "$WORK/large.bin")" ]] && echo yes || echo no)"
 check "O2.large-64MiB-blob-streamed-round-trip" test "$c1" = 201 -a "sha256:$(cat "$WORK/large.sha")" = "$(sha "$WORK/large.bin")"
 rm -f "$WORK/large.bin"
 
@@ -473,7 +473,7 @@ for p in "/v2/oci-local/..%2f..%2foci-other/secret/blobs/$SD" "/v2/oci-local/../
          "/artifactory/api/docker/oci-local/v2/../../oci-other/secret/blobs/$SD"; do
     http --path-as-is -u "$READER_USER:$READER_PASS" "$REG$p"
     tried="$tried $CODE"
-    if [ "$CODE" = 200 ] || cmp -s "$WORK/body" "$WORK/secret.bin"; then leaks=$((leaks + 1)); fi
+    if [[ "$CODE" = 200 ]] || cmp -s "$WORK/body" "$WORK/secret.bin"; then leaks=$((leaks + 1)); fi
 done
 DETAIL="secret pushed to oci-other ($secret_code); traversal attempts by $READER_USER answered:$tried"
 check "isolation.path-traversal-does-not-leak" test "$secret_code" = 201 -a "$leaks" = 0
@@ -484,7 +484,7 @@ mounts=""
 for from in oci-other/secret secret oci-local/../oci-other/secret; do
     http -u "$DEPLOYER_USER:$DEPLOYER_PASS" -X POST "$REG/v2/oci-local/stolen/blobs/uploads/?mount=$SD&from=$from"
     mounts="$mounts $from:$CODE"
-    [ "$CODE" = 202 ] || mounts="$mounts(!)"
+    [[ "$CODE" = 202 ]] || mounts="$mounts(!)"
 done
 http -u "$OCIADMIN_USER:$OCIADMIN_PASS" -I "$REG/v2/oci-local/stolen/blobs/$SD"
 DETAIL="mount from another repository by $DEPLOYER_USER:$mounts; blob in oci-local afterwards: $CODE"
@@ -560,4 +560,4 @@ echo "== run-oci-it summary ($(date -u +%Y-%m-%dT%H:%M:%SZ)) stock=$STOCK_DIGEST
 echo "== conformance: $CONFORMANCE_DIGEST $(head -n 1 "$LOG_DIR/conformance/summary.txt" 2>/dev/null)"
 for line in "${RESULTS[@]}"; do echo "$line"; done
 echo "== $PASSED passed, $FAILED failed"
-[ "$FAILED" = 0 ]
+[[ "$FAILED" = 0 ]]
