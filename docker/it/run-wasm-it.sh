@@ -62,7 +62,7 @@ DETAIL=""
 
 say() { echo "run-wasm-it: $*" >&2; }
 record() { # record <PASS|FAIL> <name> <detail>
-    if [ "$1" = PASS ]; then PASSED=$((PASSED + 1)); else FAILED=$((FAILED + 1)); fi
+    if [[ "$1" = PASS ]]; then PASSED=$((PASSED + 1)); else FAILED=$((FAILED + 1)); fi
     echo "$1 $2${3:+ - $3}"
 }
 check() { # check <name> <condition-command...>; the detail is taken from $DETAIL
@@ -108,37 +108,37 @@ mint_as() { # mint_as <sub>: run echoMint with a realm token; the response is in
 
 wait_for_ping() { # bounded by STARTUP_TIMEOUT
     local waited=0
-    while [ "$waited" -lt "$STARTUP_TIMEOUT" ]; do
-        if [ "$(docker inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null)" != true ]; then
+    while [[ "$waited" -lt "$STARTUP_TIMEOUT" ]]; do
+        if [[ "$(docker inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null)" != true ]]; then
             say "$NAME is not running"; return 1
         fi
         http "$BASE/api/system/ping"
-        if [ "$CODE" = 200 ] && [ "$(cat "$WORK/body")" = OK ]; then say "$NAME answered ping after ${waited}s"; return 0; fi
+        if [[ "$CODE" = 200 ]] && [[ "$(cat "$WORK/body")" = OK ]]; then say "$NAME answered ping after ${waited}s"; return 0; fi
         sleep 5; waited=$((waited + 5))
     done
     say "$NAME did not answer ping within ${STARTUP_TIMEOUT}s"; return 1
 }
 
 # --- Setup --------------------------------------------------------------------------------------------------------
-[ -f "$MODULE" ] || { say "missing $MODULE"; exit 1; }
+[[ -f "$MODULE" ]] || { say "missing $MODULE"; exit 1; }
 for tool in docker curl jq ss base64 openssl; do
     command -v "$tool" >/dev/null || { say "missing tool: $tool"; exit 1; }
 done
 
 leftovers="$(docker ps -a --filter "name=^rt-wasm-it" --format '{{.Names}}')"
-[ -z "$leftovers" ] || say "removing leftovers: $leftovers"
+[[ -z "$leftovers" ]] || say "removing leftovers: $leftovers"
 remove_all
 
 # Pick the first port from 18222 with no local listener (reads this host's socket table; sends no traffic).
 PORT=18222
 while ss -ltnH "sport = :$PORT" | grep -q .; do
     PORT=$((PORT + 1))
-    [ "$PORT" -le 18239 ] || { say "no free port in 18222-18239 on this host"; exit 1; }
+    [[ "$PORT" -le 18239 ]] || { say "no free port in 18222-18239 on this host"; exit 1; }
 done
 BASE="http://127.0.0.1:$PORT/artifactory"
 say "using $BASE"
 
-if [ "${SKIP_BUILD:-0}" != 1 ]; then
+if [[ "${SKIP_BUILD:-0}" != 1 ]]; then
     "$ROOT/docker/build-overlay.sh" "$IMAGE" || { say "overlay build failed"; exit 1; }
 fi
 docker image inspect "$IMAGE" >/dev/null || { say "no image $IMAGE"; exit 1; }
@@ -282,4 +282,4 @@ check "W1.after-removal-realm-tokens-are-refused-and-passwords-work" eval '{ [ "
 
 echo
 say "$PASSED passed, $FAILED failed"
-[ "$FAILED" = 0 ]
+[[ "$FAILED" = 0 ]]

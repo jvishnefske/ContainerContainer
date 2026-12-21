@@ -24,11 +24,11 @@ WAR_LIB="$ROOT/web/war/target/artifactory/WEB-INF/lib"
 die() { echo "build-overlay: FATAL: $*" >&2; exit 1; }
 log() { echo "build-overlay: $*" >&2; }
 
-[ -d "$WAR_LIB" ] || die "no built WAR at $WAR_LIB; run the Maven reactor build first"
+[[ -d "$WAR_LIB" ]] || die "no built WAR at $WAR_LIB; run the Maven reactor build first"
 
 # Source version: the version of the root pom (the upstream sources call 7.161.26 "7.161.15" internally).
 SRC_VER="$(sed -n 's:^    <version>\(.*\)</version>$:\1:p' "$ROOT/pom.xml" | head -n 1)"
-[ -n "$SRC_VER" ] || die "cannot read the project version from $ROOT/pom.xml"
+[[ -n "$SRC_VER" ]] || die "cannot read the project version from $ROOT/pom.xml"
 
 docker image inspect "$BASE_IMAGE" >/dev/null 2>&1 || docker pull "$BASE_IMAGE" >&2
 BASE_DIGEST="$(docker image inspect "$BASE_IMAGE" --format '{{index .RepoDigests 0}}' 2>/dev/null || true)"
@@ -40,7 +40,7 @@ mkdir -p "$CTX/overlay/lib"
 cp "$ROOT/docker/Dockerfile" "$CTX/Dockerfile"
 
 docker run --rm --network none --entrypoint ls "$BASE_IMAGE" "$WEBAPP_LIB" | LC_ALL=C sort > "$CTX/overlay/stock"
-[ -s "$CTX/overlay/stock" ] || die "could not list $WEBAPP_LIB in $BASE_IMAGE"
+[[ -s "$CTX/overlay/stock" ]] || die "could not list $WEBAPP_LIB in $BASE_IMAGE"
 grep -qx "artifactory-core-$SRC_VER.jar" "$CTX/overlay/stock" \
     || die "stock image has no artifactory-core-$SRC_VER.jar; is BASE_IMAGE the matching release?"
 
@@ -51,7 +51,7 @@ while read -r jar; do
     mapfile -t built < <(find "$ROOT" -path "$ROOT/web/war" -prune -o -path "$ROOT/.claude" -prune -o -path "$ROOT/.git" -prune \
         -o -path '*/node_modules' -prune -o \
         -type f -path "*/target/$jar" -print)
-    [ "${#built[@]}" -eq 1 ] || die "stock jar $jar has ${#built[@]} built counterparts (${built[*]:-none})"
+    [[ "${#built[@]}" -eq 1 ]] || die "stock jar $jar has ${#built[@]} built counterparts (${built[*]:-none})"
     cp "${built[0]}" "$CTX/overlay/lib/$jar"
     echo "$jar" >> "$CTX/overlay/replace"
     log "replace $jar <- ${built[0]#"$ROOT/"}"
@@ -73,10 +73,10 @@ done < <(ls "$WAR_LIB" | LC_ALL=C sort)
 
 # Informational: stock jars the fork's WAR would not package (the overlay keeps them).
 while read -r jar; do
-    [ -e "$WAR_LIB/$jar" ] || log "note: stock jar $jar is not in the built WAR (kept as is)"
+    [[ -e "$WAR_LIB/$jar" ]] || log "note: stock jar $jar is not in the built WAR (kept as is)"
 done < "$CTX/overlay/stock"
 
-[ -s "$CTX/overlay/replace" ] || die "nothing to replace"
+[[ -s "$CTX/overlay/replace" ]] || die "nothing to replace"
 LC_ALL=C sort -u "$CTX/overlay/stock" "$CTX/overlay/add" > "$CTX/overlay/expected"
 
 log "building $TAG ($(wc -l < "$CTX/overlay/replace") replaced, $(wc -l < "$CTX/overlay/add") added)"

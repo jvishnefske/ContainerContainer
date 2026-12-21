@@ -87,13 +87,28 @@ def rewrite(src, dst, ui_prefixes, native_keep):
     return dropped, dropped_bytes
 
 
+def process_jar(jar, lib, fork_out, third_out, rules):
+    src = os.path.join(lib, jar)
+    is_fork = is_fork_jar(jar, rules["forkJar"])
+    dst = os.path.join(fork_out, "WEB-INF", "lib", jar) if is_fork else os.path.join(third_out, jar)
+    with zipfile.ZipFile(src) as z:
+        signed = is_signed(z.namelist())
+    if signed:
+        shutil.copyfile(src, dst)
+        print(f"signed, copied unchanged: {jar}")
+    else:
+        prefixes = rules["uiPrefixes"] if jar == rules["uiJar"] else []
+        n, size = rewrite(src, dst, prefixes, rules["nativeKeep"])
+        if n:
+            print(f"stripped {n} entries ({size // 1024} KiB) from {jar}")
+    return is_fork
+
+
 def main(war, rules_file, fork_out, third_out):
     war, rules_file, fork_out, third_out = (confined(p) for p in (war, rules_file, fork_out, third_out))
     with open(rules_file) as f:
         rules = json.load(f)
-    fork_jar = rules["forkJar"]
     drop = set(rules["drop"])
-    native_keep = rules["nativeKeep"]
     lib = os.path.join(war, "WEB-INF", "lib")
     jars = sorted(n for n in os.listdir(lib) if n.endswith(".jar") and os.path.isfile(os.path.join(lib, n)))
     for other in sorted(set(os.listdir(lib)) - set(jars)):
@@ -114,20 +129,7 @@ def main(war, rules_file, fork_out, third_out):
         if jar in drop:
             print(f"dropped {jar}")
             continue
-        src = os.path.join(lib, jar)
-        is_fork = is_fork_jar(jar, fork_jar)
-        forks += is_fork
-        dst = os.path.join(fork_out, "WEB-INF", "lib", jar) if is_fork else os.path.join(third_out, jar)
-        with zipfile.ZipFile(src) as z:
-            signed = is_signed(z.namelist())
-        if signed:
-            shutil.copyfile(src, dst)
-            print(f"signed, copied unchanged: {jar}")
-            continue
-        prefixes = rules["uiPrefixes"] if jar == rules["uiJar"] else []
-        n, size = rewrite(src, dst, prefixes, native_keep)
-        if n:
-            print(f"stripped {n} entries ({size // 1024} KiB) from {jar}")
+        forks += process_jar(jar, lib, fork_out, third_out, rules)
     if forks == 0:
         sys.exit("no fork jars matched forkJar")
 

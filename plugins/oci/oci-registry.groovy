@@ -68,6 +68,24 @@ import java.util.regex.Matcher
 import java.util.regex.Pattern
 
 @Field final String TYPE_NAME = 'oci-registry'
+@Field final String METHOD_DELETE = 'DELETE'
+@Field final String HEADER_CONTENT_RANGE = 'Content-Range'
+@Field final String HEADER_CONTENT_TYPE = 'Content-Type'
+@Field final String HEADER_DOCKER_CONTENT_DIGEST = 'Docker-Content-Digest'
+@Field final String MEDIA_APPLICATION_JSON = 'application/json'
+@Field final String ERR_BLOB_UNKNOWN = 'BLOB_UNKNOWN'
+@Field final String MSG_BLOB_UNKNOWN = 'blob unknown to registry'
+@Field final String ERR_BLOB_UPLOAD_INVALID = 'BLOB_UPLOAD_INVALID'
+@Field final String MSG_TOO_MANY_CHUNKS = 'too many chunks'
+@Field final String ERR_DIGEST_INVALID = 'DIGEST_INVALID'
+@Field final String KIND_MANIFEST = 'manifest'
+@Field final String ERR_MANIFEST_INVALID = 'MANIFEST_INVALID'
+@Field final String ERR_UNKNOWN = 'UNKNOWN'
+@Field final String ERR_MANIFEST_UNKNOWN = 'MANIFEST_UNKNOWN'
+@Field final String MSG_MANIFEST_UNKNOWN = 'manifest unknown to registry'
+@Field final String STATUS_INVALID = 'invalid'
+@Field final String ERR_NAME_UNKNOWN = 'NAME_UNKNOWN'
+@Field final String ERR_UNSUPPORTED = 'UNSUPPORTED'
 
 /** Repository name, from the distribution spec. */
 @Field final Pattern NAME = Pattern.compile(
@@ -115,15 +133,15 @@ String toJson(Object document) {
 /** @return an error response in the spec's JSON format */
 Map error(int status, String code, String message, Map headers = [:]) {
     String json = toJson([errors: [[code: code, message: message, detail: [:]]]])
-    [status: status, headers: ['Content-Type': 'application/json'] + headers, body: json]
+    [status: status, headers: [(HEADER_CONTENT_TYPE): MEDIA_APPLICATION_JSON] + headers, body: json]
 }
 
 Map notAllowed(String allow) {
-    error(405, 'UNSUPPORTED', 'method not allowed here', [Allow: allow])
+    error(405, ERR_UNSUPPORTED, 'method not allowed here', [Allow: allow])
 }
 
 Map json(int status, String contentType, Object document, Map headers = [:]) {
-    [status: status, headers: ['Content-Type': contentType] + headers, body: toJson(document)]
+    [status: status, headers: [(HEADER_CONTENT_TYPE): contentType] + headers, body: toJson(document)]
 }
 
 /** @return the response for a failed write as Artifactory reported it */
@@ -134,7 +152,7 @@ Map writeFailed(def status, String what) {
         return error(403, 'DENIED', message)
     }
     log.warn('oci-registry: {} ({})', message, code)
-    error(500, 'UNKNOWN', "${what} failed".toString())
+    error(500, ERR_UNKNOWN, "${what} failed".toString())
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -156,9 +174,9 @@ Object parseDigest(String digest) {
         return m.group(1)
     }
     if (otherAlgorithm(digest)) {
-        return error(400, 'UNSUPPORTED', 'only sha256 digests are supported')
+        return error(400, ERR_UNSUPPORTED, 'only sha256 digests are supported')
     }
-    error(400, 'DIGEST_INVALID', 'invalid digest')
+    error(400, ERR_DIGEST_INVALID, 'invalid digest')
 }
 
 /** @return whether {@code digest} is well formed but uses an algorithm other than sha256 */
@@ -240,7 +258,7 @@ String mediaTypeOf(String contentType) {
         [Pattern.compile('v2/(.+)/blobs/uploads/?'), 'uploads'],
         [Pattern.compile('v2/(.+)/blobs/uploads/([^/]+)'), 'upload'],
         [Pattern.compile('v2/(.+)/blobs/([^/]+)'), 'blob'],
-        [Pattern.compile('v2/(.+)/manifests/([^/]+)'), 'manifest'],
+        [Pattern.compile('v2/(.+)/manifests/([^/]+)'), KIND_MANIFEST],
         [Pattern.compile('v2/(.+)/tags/list'), 'tags'],
         [Pattern.compile('v2/(.+)/referrers/([^/]+)'), 'referrers'],
 ]
@@ -258,11 +276,11 @@ Map route(String path) {
 Map handle(PluginApiRequest req) {
     String path = req.path()
     if (path == 'v2' || path == 'v2/') {
-        return [status: 200, headers: ['Content-Type': 'application/json'], body: '{}']
+        return [status: 200, headers: [(HEADER_CONTENT_TYPE): MEDIA_APPLICATION_JSON], body: '{}']
     }
     Map r = route(path)
     if (r == null) {
-        return error(404, 'NAME_UNKNOWN', 'not a registry API path')
+        return error(404, ERR_NAME_UNKNOWN, 'not a registry API path')
     }
     String name = r.name
     if (!validName(name)) {
@@ -277,20 +295,20 @@ Map handle(PluginApiRequest req) {
                 case 'GET': case 'HEAD': return uploadStatus(req, name, r.ref)
                 case 'PATCH': return patchUpload(req, name, r.ref)
                 case 'PUT': return finishUpload(req, name, r.ref)
-                case 'DELETE': return cancelUpload(req, name, r.ref)
+                case METHOD_DELETE: return cancelUpload(req, name, r.ref)
                 default: return notAllowed('GET, HEAD, PATCH, PUT, DELETE')
             }
         case 'blob':
             switch (method) {
                 case 'GET': case 'HEAD': return getBlob(req, name, r.ref)
-                case 'DELETE': return deleteBlob(req, name, r.ref)
+                case METHOD_DELETE: return deleteBlob(req, name, r.ref)
                 default: return notAllowed('GET, HEAD, DELETE')
             }
-        case 'manifest':
+        case KIND_MANIFEST:
             switch (method) {
                 case 'GET': case 'HEAD': return getManifest(req, name, r.ref)
                 case 'PUT': return putManifest(req, name, r.ref)
-                case 'DELETE': return deleteManifest(req, name, r.ref)
+                case METHOD_DELETE: return deleteManifest(req, name, r.ref)
                 default: return notAllowed('GET, HEAD, PUT, DELETE')
             }
         case 'tags':
@@ -298,12 +316,31 @@ Map handle(PluginApiRequest req) {
         case 'referrers':
             return method in ['GET', 'HEAD'] ? referrers(req, name, r.ref) : notAllowed('GET, HEAD')
     }
-    error(404, 'NAME_UNKNOWN', 'not a registry API path')
+    error(404, ERR_NAME_UNKNOWN, 'not a registry API path')
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Blobs
 // ---------------------------------------------------------------------------------------------------------------
+
+long[] parseByteRange(Matcher m, long size) {
+    try {
+        long start
+        long end = size - 1
+        if (m.group(1).isEmpty()) {
+            long suffix = Long.parseLong(m.group(2))
+            start = Math.max(0L, size - suffix)
+        } else {
+            start = Long.parseLong(m.group(1))
+            if (!m.group(2).isEmpty()) {
+                end = Math.min(end, Long.parseLong(m.group(2)))
+            }
+        }
+        return (start >= size || end < start) ? null : [start, end] as long[]
+    } catch (NumberFormatException ignored) {
+        return null
+    }
+}
 
 Map getBlob(PluginApiRequest req, String name, String digest) {
     Object hex = parseDigest(digest)
@@ -313,11 +350,11 @@ Map getBlob(PluginApiRequest req, String name, String digest) {
     String path = blobPath(name, hex)
     def file = verified(req, path, hex)
     if (file == null) {
-        return error(404, 'BLOB_UNKNOWN', 'blob unknown to registry')
+        return error(404, ERR_BLOB_UNKNOWN, MSG_BLOB_UNKNOWN)
     }
     long size = file.size()
-    Map headers = ['Content-Type'         : 'application/octet-stream',
-                   'Docker-Content-Digest': "sha256:${hex}".toString(),
+    Map headers = [(HEADER_CONTENT_TYPE)         : 'application/octet-stream',
+                   (HEADER_DOCKER_CONTENT_DIGEST): "sha256:${hex}".toString(),
                    'ETag'                 : "\"sha256:${hex}\"".toString(),
                    'Accept-Ranges'        : 'bytes']
     long start = 0
@@ -327,26 +364,16 @@ Map getBlob(PluginApiRequest req, String name, String digest) {
     if (range != null) {
         Matcher m = RANGE.matcher(range.trim())
         if (!m.matches() || (m.group(1).isEmpty() && m.group(2).isEmpty())) {
-            return error(416, 'BLOB_UNKNOWN', 'unsupported range', ['Content-Range': "bytes */${size}".toString()])
+            return error(416, ERR_BLOB_UNKNOWN, 'unsupported range', [(HEADER_CONTENT_RANGE): "bytes */${size}".toString()])
         }
-        try {
-            if (m.group(1).isEmpty()) {
-                long suffix = Long.parseLong(m.group(2))
-                start = Math.max(0L, size - suffix)
-            } else {
-                start = Long.parseLong(m.group(1))
-                if (!m.group(2).isEmpty()) {
-                    end = Math.min(end, Long.parseLong(m.group(2)))
-                }
-            }
-        } catch (NumberFormatException ignored) {
-            start = size
+        long[] bounds = parseByteRange(m, size)
+        if (bounds == null) {
+            return error(416, ERR_BLOB_UNKNOWN, 'range not satisfiable', [(HEADER_CONTENT_RANGE): "bytes */${size}".toString()])
         }
-        if (start >= size || end < start) {
-            return error(416, 'BLOB_UNKNOWN', 'range not satisfiable', ['Content-Range': "bytes */${size}".toString()])
-        }
+        start = bounds[0]
+        end = bounds[1]
         status = 206
-        headers['Content-Range'] = "bytes ${start}-${end}/${size}".toString()
+        headers[HEADER_CONTENT_RANGE] = "bytes ${start}-${end}/${size}".toString()
     }
     long length = end - start + 1
     if (req.method() == 'HEAD') {
@@ -355,7 +382,7 @@ Map getBlob(PluginApiRequest req, String name, String digest) {
     }
     def content = repositories.openContent(rp(req, path)).orElse(null)
     if (content == null) {
-        return error(404, 'BLOB_UNKNOWN', 'blob unknown to registry')
+        return error(404, ERR_BLOB_UNKNOWN, MSG_BLOB_UNKNOWN)
     }
     if (status == 200) {
         return [status: 200, headers: headers, body: content]
@@ -378,7 +405,7 @@ Map deleteBlob(PluginApiRequest req, String name, String digest) {
     }
     RepoPath path = rp(req, blobPath(name, hex))
     if (!repositories.exists(path)) {
-        return error(404, 'BLOB_UNKNOWN', 'blob unknown to registry')
+        return error(404, ERR_BLOB_UNKNOWN, MSG_BLOB_UNKNOWN)
     }
     def status = repositories.delete(path)
     status.error ? writeFailed(status, 'delete blob') : [status: 202]
@@ -414,7 +441,7 @@ boolean promote(PluginApiRequest req, RepoPath source, String name, String hex) 
 Map blobCreated(PluginApiRequest req, String name, String hex) {
     [status : 201,
      headers: [Location               : req.urlFor("v2/${name}/blobs/sha256:${hex}".toString()),
-               'Docker-Content-Digest': "sha256:${hex}".toString()]]
+               (HEADER_DOCKER_CONTENT_DIGEST): "sha256:${hex}".toString()]]
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -497,7 +524,7 @@ Map session(PluginApiRequest req, String name, String id) {
         if (start != null) {
             parts << [start: start, path: child.repoPath]
             if (parts.size() > MAX_PARTS) {
-                return [error: error(400, 'BLOB_UPLOAD_INVALID', 'too many chunks')]
+                return [error: error(400, ERR_BLOB_UPLOAD_INVALID, MSG_TOO_MANY_CHUNKS)]
             }
         }
     }
@@ -524,16 +551,16 @@ Map appendChunk(PluginApiRequest req, String name, String id, long offset, Map h
     if (contentRange != null) {
         Matcher m = CONTENT_RANGE.matcher(contentRange.trim())
         if (!m.matches()) {
-            return [error: error(416, 'BLOB_UPLOAD_INVALID', 'invalid Content-Range', onError)]
+            return [error: error(416, ERR_BLOB_UPLOAD_INVALID, 'invalid Content-Range', onError)]
         }
         long start = Long.parseLong(m.group(1))
         long end = Long.parseLong(m.group(2))
         if (start != offset || end < start) {
-            return [error: error(416, 'BLOB_UPLOAD_INVALID', 'chunk out of order', onError)]
+            return [error: error(416, ERR_BLOB_UPLOAD_INVALID, 'chunk out of order', onError)]
         }
         expected = end - start + 1
         if (req.contentLength() >= 0 && req.contentLength() != expected) {
-            return [error: error(400, 'BLOB_UPLOAD_INVALID', 'Content-Range does not match Content-Length', onError)]
+            return [error: error(400, ERR_BLOB_UPLOAD_INVALID, 'Content-Range does not match Content-Length', onError)]
         }
     }
     if (req.contentLength() == 0) {
@@ -559,7 +586,7 @@ Map appendChunk(PluginApiRequest req, String name, String id, long offset, Map h
     long size = stored == null ? 0 : stored.size()
     if (expected >= 0 && size != expected) {
         repositories.delete(part)
-        return [error: error(400, 'BLOB_UPLOAD_INVALID', 'chunk length does not match Content-Range', onError)]
+        return [error: error(400, ERR_BLOB_UPLOAD_INVALID, 'chunk length does not match Content-Range', onError)]
     }
     if (size == 0) {
         repositories.delete(part)
@@ -581,7 +608,7 @@ Map patchUpload(PluginApiRequest req, String name, String id) {
         return s.error
     }
     if (s.parts.size() >= MAX_PARTS) {
-        return error(400, 'BLOB_UPLOAD_INVALID', 'too many chunks')
+        return error(400, ERR_BLOB_UPLOAD_INVALID, MSG_TOO_MANY_CHUNKS)
     }
     Map stored = appendChunk(req, name, id, s.offset, uploadHeaders(req, name, id, s.offset))
     if (stored.error != null) {
@@ -600,7 +627,7 @@ Map finishUpload(PluginApiRequest req, String name, String id) {
         return hex
     }
     if (s.parts.size() >= MAX_PARTS) {
-        return error(400, 'BLOB_UPLOAD_INVALID', 'too many chunks')
+        return error(400, ERR_BLOB_UPLOAD_INVALID, MSG_TOO_MANY_CHUNKS)
     }
     Map stored = appendChunk(req, name, id, s.offset, uploadHeaders(req, name, id, s.offset))
     if (stored.error != null) {
@@ -625,7 +652,7 @@ Map complete(PluginApiRequest req, String name, String id, String hex) {
         def file = repositories.findFile(part.path).orElse(null)
         if (file == null || part.start != offset) {
             cleanup(req, name, id)
-            return error(400, 'BLOB_UPLOAD_INVALID', 'upload chunks are not contiguous')
+            return error(400, ERR_BLOB_UPLOAD_INVALID, 'upload chunks are not contiguous')
         }
         part.sha256 = file.sha256()
         offset += file.size()
@@ -658,11 +685,11 @@ Map complete(PluginApiRequest req, String name, String id, String hex) {
     }
     if (candidateSha != hex) {
         cleanup(req, name, id)
-        return error(400, 'DIGEST_INVALID', 'provided digest did not match uploaded content')
+        return error(400, ERR_DIGEST_INVALID, 'provided digest did not match uploaded content')
     }
     if (!promote(req, candidate, name, hex)) {
         cleanup(req, name, id)
-        return error(500, 'UNKNOWN', 'could not store blob')
+        return error(500, ERR_UNKNOWN, 'could not store blob')
     }
     cleanup(req, name, id)
     blobCreated(req, name, hex)
@@ -728,20 +755,20 @@ Map getManifest(PluginApiRequest req, String name, String ref) {
     String hex = resolveReference(req, name, ref)
     def file = hex == null ? null : verified(req, manifestPath(name, hex), hex)
     if (file == null) {
-        return error(404, 'MANIFEST_UNKNOWN', 'manifest unknown to registry')
+        return error(404, ERR_MANIFEST_UNKNOWN, MSG_MANIFEST_UNKNOWN)
     }
     String mediaType = mediaTypeOf(readPointer(req, mediaTypePath(name, hex)))
     if (!(mediaType in IMAGE_TYPES || mediaType in INDEX_TYPES)) {
         mediaType = storedMediaType(req, name, hex, parseManifest(readManifest(req, name, hex)))
     }
-    Map headers = ['Content-Type'         : mediaType,
-                   'Docker-Content-Digest': "sha256:${hex}".toString(),
+    Map headers = [(HEADER_CONTENT_TYPE)         : mediaType,
+                   (HEADER_DOCKER_CONTENT_DIGEST): "sha256:${hex}".toString(),
                    'ETag'                 : "\"sha256:${hex}\"".toString()]
     if (req.method() == 'HEAD') {
         return [status: 200, headers: headers + ['Content-Length': String.valueOf(file.size())]]
     }
     def content = repositories.openContent(rp(req, manifestPath(name, hex))).orElse(null)
-    content == null ? error(404, 'MANIFEST_UNKNOWN', 'manifest unknown to registry') :
+    content == null ? error(404, ERR_MANIFEST_UNKNOWN, MSG_MANIFEST_UNKNOWN) :
             [status: 200, headers: headers, body: content]
 }
 
@@ -776,13 +803,13 @@ Object parseManifest(byte[] bytes) {
 /** @return the hex of descriptor {@code d}'s digest, null when it is not a sha256 digest, or 'invalid' */
 Object descriptorHex(Object d) {
     if (!(d instanceof Map) || !(d.digest instanceof String)) {
-        return 'invalid'
+        return STATUS_INVALID
     }
     Matcher m = SHA256_DIGEST.matcher(d.digest)
     if (m.matches()) {
         return m.group(1)
     }
-    otherAlgorithm(d.digest) ? null : 'invalid'
+    otherAlgorithm(d.digest) ? null : STATUS_INVALID
 }
 
 Map putManifest(PluginApiRequest req, String name, String ref) {
@@ -802,42 +829,42 @@ Map putManifest(PluginApiRequest req, String name, String ref) {
     }
     String hex = sha256Hex(bytes)
     if (refHex != null && refHex != hex) {
-        return error(400, 'DIGEST_INVALID', 'manifest digest does not match the reference')
+        return error(400, ERR_DIGEST_INVALID, 'manifest digest does not match the reference')
     }
     Object doc = parseManifest(bytes)
     if (!(doc instanceof Map) || doc.schemaVersion != 2) {
-        return error(400, 'MANIFEST_INVALID', 'manifest is not a schema version 2 JSON document')
+        return error(400, ERR_MANIFEST_INVALID, 'manifest is not a schema version 2 JSON document')
     }
     String contentType = mediaTypeOf(req.header('content-type').orElse(null))
     String declared = doc.mediaType instanceof String ? doc.mediaType : null
     if (declared != null && contentType != null && declared != contentType) {
-        return error(400, 'MANIFEST_INVALID', 'Content-Type does not match the manifest mediaType')
+        return error(400, ERR_MANIFEST_INVALID, 'Content-Type does not match the manifest mediaType')
     }
     String mediaType = declared ?: contentType ?: (doc.manifests instanceof List ? OCI_INDEX : OCI_MANIFEST)
     List<Object> refs
     String referenceRoot
     if (mediaType in IMAGE_TYPES) {
         if (!(doc.config instanceof Map) || !(doc.layers == null || doc.layers instanceof List)) {
-            return error(400, 'MANIFEST_INVALID', 'image manifest needs a config and a layers list')
+            return error(400, ERR_MANIFEST_INVALID, 'image manifest needs a config and a layers list')
         }
         refs = [doc.config] + ((doc.layers ?: []).findAll { !(it instanceof Map && it.mediaType == FOREIGN_LAYER) })
         referenceRoot = 'blob'
     } else if (mediaType in INDEX_TYPES) {
         if (!(doc.manifests instanceof List)) {
-            return error(400, 'MANIFEST_INVALID', 'index needs a manifests list')
+            return error(400, ERR_MANIFEST_INVALID, 'index needs a manifests list')
         }
         refs = doc.manifests
-        referenceRoot = 'manifest'
+        referenceRoot = KIND_MANIFEST
     } else {
-        return error(400, 'MANIFEST_INVALID', "unsupported manifest media type ${mediaType}".toString())
+        return error(400, ERR_MANIFEST_INVALID, "unsupported manifest media type ${mediaType}".toString())
     }
     if (refs.size() > MAX_DESCRIPTORS) {
-        return error(400, 'MANIFEST_INVALID', 'too many descriptors')
+        return error(400, ERR_MANIFEST_INVALID, 'too many descriptors')
     }
     for (Object d : refs) {
         Object dHex = descriptorHex(d)
-        if (dHex == 'invalid') {
-            return error(400, 'MANIFEST_INVALID', 'invalid descriptor')
+        if (dHex == STATUS_INVALID) {
+            return error(400, ERR_MANIFEST_INVALID, 'invalid descriptor')
         }
         String path = dHex == null ? null :
                 (referenceRoot == 'blob' ? blobPath(name, dHex) : manifestPath(name, dHex))
@@ -848,8 +875,8 @@ Map putManifest(PluginApiRequest req, String name, String ref) {
     String subjectHex = null
     if (doc.subject != null) {
         Object sHex = descriptorHex(doc.subject)
-        if (sHex == 'invalid') {
-            return error(400, 'MANIFEST_INVALID', 'invalid subject descriptor')
+        if (sHex == STATUS_INVALID) {
+            return error(400, ERR_MANIFEST_INVALID, 'invalid subject descriptor')
         }
         subjectHex = sHex
     }
@@ -867,7 +894,7 @@ Map putManifest(PluginApiRequest req, String name, String ref) {
             return writeFailed(status, 'store manifest')
         }
         if (verified(req, manifestPath(name, hex), hex) == null) {
-            return error(500, 'UNKNOWN', 'stored manifest does not match its digest')
+            return error(500, ERR_UNKNOWN, 'stored manifest does not match its digest')
         }
     }
     if (subjectHex != null) {
@@ -901,7 +928,7 @@ Map putManifest(PluginApiRequest req, String name, String ref) {
         }
     }
     Map headers = [Location               : req.urlFor("v2/${name}/manifests/sha256:${hex}".toString()),
-                   'Docker-Content-Digest': "sha256:${hex}".toString()]
+                   (HEADER_DOCKER_CONTENT_DIGEST): "sha256:${hex}".toString()]
     if (doc.subject instanceof Map && doc.subject.digest instanceof String) {
         headers['OCI-Subject'] = doc.subject.digest
     }
@@ -911,11 +938,11 @@ Map putManifest(PluginApiRequest req, String name, String ref) {
 Map deleteManifest(PluginApiRequest req, String name, String ref) {
     if (!ref.contains(':')) {
         if (!validTag(ref)) {
-            return error(404, 'MANIFEST_UNKNOWN', 'manifest unknown to registry')
+            return error(404, ERR_MANIFEST_UNKNOWN, MSG_MANIFEST_UNKNOWN)
         }
         RepoPath tag = rp(req, tagPath(name, ref))
         if (!repositories.exists(tag)) {
-            return error(404, 'MANIFEST_UNKNOWN', 'manifest unknown to registry')
+            return error(404, ERR_MANIFEST_UNKNOWN, MSG_MANIFEST_UNKNOWN)
         }
         def status = repositories.delete(tag)
         return status.error ? writeFailed(status, 'delete tag') : [status: 202]
@@ -927,7 +954,7 @@ Map deleteManifest(PluginApiRequest req, String name, String ref) {
     String hex = parsed
     RepoPath manifest = rp(req, manifestPath(name, hex))
     if (!repositories.exists(manifest)) {
-        return error(404, 'MANIFEST_UNKNOWN', 'manifest unknown to registry')
+        return error(404, ERR_MANIFEST_UNKNOWN, MSG_MANIFEST_UNKNOWN)
     }
     Object doc = verified(req, manifestPath(name, hex), hex) == null ? null :
             parseManifest(readManifest(req, name, hex))
@@ -941,7 +968,7 @@ Map deleteManifest(PluginApiRequest req, String name, String ref) {
     }
     if (doc instanceof Map && doc.subject != null) {
         Object sHex = descriptorHex(doc.subject)
-        if (sHex instanceof String && sHex != 'invalid') {
+        if (sHex instanceof String && sHex != STATUS_INVALID) {
             RepoPath entry = rp(req, "${referrersDir(name, sHex)}/${hex}".toString())
             if (repositories.exists(entry)) {
                 repositories.delete(entry)
@@ -968,13 +995,13 @@ Map deleteManifest(PluginApiRequest req, String name, String ref) {
 
 Map listTags(PluginApiRequest req, String name) {
     if (!repositories.exists(rp(req, name))) {
-        return error(404, 'NAME_UNKNOWN', 'repository name not known to registry')
+        return error(404, ERR_NAME_UNKNOWN, 'repository name not known to registry')
     }
     Integer n = null
     String nParam = req.queryParam('n').orElse(null)
     if (nParam != null && !nParam.isEmpty()) {
         if (!(nParam ==~ /[0-9]{1,9}/)) {
-            return error(400, 'UNSUPPORTED', 'invalid n')
+            return error(400, ERR_UNSUPPORTED, 'invalid n')
         }
         n = Integer.parseInt(nParam)
     }
@@ -997,7 +1024,7 @@ Map listTags(PluginApiRequest req, String name) {
             headers.Link = "<${next}>; rel=\"next\"".toString()
         }
     }
-    json(200, 'application/json', [name: clientName(req, name), tags: tags], headers)
+    json(200, MEDIA_APPLICATION_JSON, [name: clientName(req, name), tags: tags], headers)
 }
 
 Map referrers(PluginApiRequest req, String name, String digest) {

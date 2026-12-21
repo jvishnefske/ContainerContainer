@@ -36,11 +36,9 @@ List<String> tgzPaths(String repoKey) {
         RepoPath folder = next[0]
         int depth = next[1]
         for (ItemInfo child : repositories.getChildren(folder)) {
-            if (child.isFolder()) {
-                if (depth < MAX_DEPTH) {
-                    pending << [child.repoPath, depth + 1]
-                }
-            } else if (child.repoPath.path.endsWith('.tgz')) {
+            if (child.isFolder() && depth < MAX_DEPTH) {
+                pending << [child.repoPath, depth + 1]
+            } else if (!child.isFolder() && child.repoPath.path.endsWith('.tgz')) {
                 found << child.repoPath.path
             }
         }
