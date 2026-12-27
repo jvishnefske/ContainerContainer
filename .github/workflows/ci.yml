@@ -100,8 +100,15 @@ jobs:
         if: always()
         id: report
         run: echo "name=surefire-$(echo '${{ matrix.module }}' | tr '/' '-')" >> "$GITHUB_OUTPUT"
+      - name: Annotate the failed tests
+        if: failure()
+        run: python3 .github/scripts/surefire_annotations.py '${{ matrix.module }}/target/surefire-reports'
       - name: Check that coverage was recorded
-        run: test -s '${{ matrix.module }}/target/jacoco.exec'
+        run: |
+          if [ ! -s '${{ matrix.module }}/target/jacoco.exec' ]; then
+            echo "::error::No JaCoCo data in ${{ matrix.module }}/target/jacoco.exec; the tests ran without the agent."
+            exit 1
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: jacoco-${{ steps.report.outputs.name }}
