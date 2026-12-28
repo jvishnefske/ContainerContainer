@@ -58,7 +58,7 @@
     <script type="text/javascript"
             src="../../../../webapp/v232/resources/org.apache.wicket.ajax.AbstractDefaultAjaxBehavior/wicket-ajax-debug.js"></script>
     <script type="text/javascript" id="wicket-ajax-debug-enable"><!--/*--><![CDATA[/*><!--*/
-    wicketAjaxDebugEnable = true;
+    var wicketAjaxDebugEnable = true;
     /*-->]]>*/</script>
 
     <script type="text/javascript"
@@ -125,7 +125,7 @@
                   action="../../../../webapp/?wicket:interface=:108:searchForm::IFormSubmitListener::">
                 <div style="display:none"><input type="hidden" name="searchForma98_hf_0" id="searchForma98_hf_0"/></div>
                 <div style="width:0px;height:0px;position:absolute;left:-100px;top:-100px;overflow:hidden"><label for="searchForma98_autofill">Search</label><input
-                        id="searchForma98_autofill" type="text" autocomplete="false"/><input type="submit" name="searchButton"
+                        id="searchForma98_autofill" type="text" autocomplete="off"/><input type="submit" name="searchButton"
                                                                  onclick=" var b=document.getElementById('searchButtona99'); if (b!=null&amp;&amp;b.onclick!=null&amp;&amp;typeof(b.onclick) != 'undefined') {  var r = b.onclick.bind(b)(); if (r != false) {b.click();
 } } else { b.click(); };  return false;"/>
                 </div>
@@ -159,12 +159,12 @@
             <div id="sideMenuPanela9b">
                 <ul class="menu-items">
                     <li class="menu-group menu-group-opened">
-                        <a href="#" onclick="return SubMenuPanel.toogleMenu('menu.1.0', this);" class="opened">
+                        <button type="button" onclick="return SubMenuPanel.toogleMenu('menu.1.0', this);" class="opened">
                             <span class="menu-center"></span>
                             <span class="menu-left"></span>
                             <span class="menu-right"></span>
                             <span class="item-name">Browse</span>
-                        </a>
+                        </button>
                     </li>
                     <li id="id2a9c" class="sub-menu-opened">
                         <ul class="menu-items">
@@ -203,12 +203,12 @@
                         </ul>
                     </li>
                     <li class="menu-group menu-group-opened">
-                        <a href="#" onclick="return SubMenuPanel.toogleMenu('menu.1.1', this);" class="opened">
+                        <button type="button" onclick="return SubMenuPanel.toogleMenu('menu.1.1', this);" class="opened">
                             <span class="menu-center"></span>
                             <span class="menu-left"></span>
                             <span class="menu-right"></span>
                             <span class="item-name">Search</span>
-                        </a>
+                        </button>
                     </li>
                     <li id="id4a9d" class="sub-menu-opened">
                         <ul class="menu-items">
@@ -291,10 +291,7 @@
                                                                         <div class="border-bottom">
                                                                             <div class="border-bottom-left">
                                                                                 <div class="border-bottom-right">
-                                                                                    <h2 class="border-title">
-
-
-                                                                                    </h2>
+                                                                                    <h2 class="border-title">Repository Browser</h2>
 
                                                                                     <div class="border-content">
 
