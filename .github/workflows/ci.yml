@@ -45,7 +45,9 @@ jobs:
       - name: Use the cached Maven artifacts without asking the network again
         run: if [ -d ~/.m2/repository ]; then find ~/.m2/repository -name _remote.repositories -delete; fi
       - name: Build and install all modules (checkstyle included, tests skipped)
-        run: mvn $MAVEN_ARGS -T 1C -DskipTests install
+        run: |
+          read -r -a maven_args <<< "$MAVEN_ARGS"
+          mvn "${maven_args[@]}" -T 1C -DskipTests install
       - name: Keep the built artifacts for the test jobs
         run: tar -C ~/.m2/repository -cf artifactory-m2.tar org/artifactory
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -93,9 +95,10 @@ jobs:
       # against a time budget and fails at random on shared runners; it passes on dedicated hardware.
       # JaCoCo's agent records which code the tests run, in ${{ matrix.module }}/target/jacoco.exec.
       - name: Full test suite of ${{ matrix.module }}
-        run: >-
-          mvn $MAVEN_ARGS org.jacoco:jacoco-maven-plugin:0.8.14:prepare-agent test -pl ${{ matrix.module }}
-          -Dsurefire.excludesFile=${{ github.workspace }}/.github/surefire-excludes.txt
+        run: |
+          read -r -a maven_args <<< "$MAVEN_ARGS"
+          mvn "${maven_args[@]}" -Pci-coverage org.jacoco:jacoco-maven-plugin:0.8.14:prepare-agent test -pl '${{ matrix.module }}' \
+            -Dsurefire.excludesFile='${{ github.workspace }}/.github/surefire-excludes.txt'
       - name: Name the report artifact
         if: always()
         id: report
@@ -154,9 +157,10 @@ jobs:
           pattern: jacoco-*
           path: jacoco
       - name: Fetch the JaCoCo command line tool
-        run: >-
-          mvn $MAVEN_ARGS dependency:copy -Dartifact=org.jacoco:org.jacoco.cli:0.8.14:jar:nodeps
-          -DoutputDirectory=${{ runner.temp }}
+        run: |
+          read -r -a maven_args <<< "$MAVEN_ARGS"
+          mvn "${maven_args[@]}" dependency:copy -Dartifact=org.jacoco:org.jacoco.cli:0.8.14:jar:nodeps \
+            -DoutputDirectory='${{ runner.temp }}'
       - name: Coverage report
         run: |
           tar -I zstd -xf classes.tar.zst
