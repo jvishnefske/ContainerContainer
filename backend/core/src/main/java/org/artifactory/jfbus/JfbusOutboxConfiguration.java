@@ -38,14 +38,16 @@ import java.text.DateFormat;
  * <p>
  * Loaded only when both {@code artifactory.jfbus.working.mode != OFF} and
  * {@code artifactory.jfbus.use.outbox.enabled=true}. When the outbox toggle is false,
- * schema initialization, or outbox scheduler runs.
+ * schema initialization, or outbox scheduler runs. With {@code artifactory.jfbus.transport=dapr}
+ * {@link DaprJfbusOutboxConfiguration} runs the same outbox table instead.
  *
  * @author IgorG
  */
 @Slf4j
 @Configuration
 @ConditionalOnExpression("'${artifactory.jfbus.working.mode:OFF}' != 'OFF'" +
-        " and '${artifactory.jfbus.use.outbox.enabled:true}' == 'true'")
+        " and '${artifactory.jfbus.use.outbox.enabled:true}' == 'true'" +
+        " and !(" + DaprJfbusConfiguration.DAPR_TRANSPORT + ")")
 public class JfbusOutboxConfiguration {
 
     /**

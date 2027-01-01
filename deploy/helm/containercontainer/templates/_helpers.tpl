@@ -59,6 +59,12 @@ user's options. */}}
 {{- end }}
 {{- $opts = append $opts (printf "-Dartifactory.scheduler.transport=dapr -Dartifactory.scheduler.dapr.appPort=%v" .Values.dapr.appPort) }}
 {{- end }}
+{{- with .Values.dapr.jfbusPubsub }}
+{{- if not $.Values.dapr.enabled }}
+{{- fail "dapr.jfbusPubsub needs dapr.enabled=true (the events go through the Dapr sidecar)" }}
+{{- end }}
+{{- $opts = append $opts (printf "-Dartifactory.jfbus.working.mode=SHADOW -Dartifactory.async.event.dispatcher.enabled=true -Dartifactory.jfbus.transport=dapr -Dartifactory.jfbus.dapr.pubsub=%s" .) }}
+{{- end }}
 {{- with .Values.javaOptions }}
 {{- $opts = append $opts . }}
 {{- end }}

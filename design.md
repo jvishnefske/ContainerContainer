@@ -1231,6 +1231,18 @@ daprd 1.19.3 behaviour the design relies on. The fork talks to the sidecar over 
       failures, scheduling), `EventTableRelayTest` (5, the two table sources), `DaprEventRelayConfigurationTest`
       (on, storage only, off by default), `checks.helm-chart` (relay properties, refused without `dapr.enabled`);
       real daprd: `OutboxRelayIT#rowsReachTheSubscriberInOrderAndASecondRelayResumesAfterTheSavedCursor`.
+- [x] D7. JFBus events over Dapr pub/sub (S3): with JFBus on and `artifactory.jfbus.transport=dapr` (Helm:
+      `dapr.jfbusPubsub`) the `EventingFacade` behind `JfbusEventingService` is `DaprEventingFacade`, so UEM v1,
+      repo CUD and the other JFBus producers publish structured CloudEvents on the fully qualified JFBus topics,
+      keyed by the message key; the JFBus broker configurations step aside. The JDBC outbox stays the delivery
+      guarantee: events go into the same outbox table through JFrog's `OutboxOperator` in the caller's transaction
+      and `DaprOutboxRelay` flushes it through `DaprJfbusEventsApi`; a failed publish stays in the table for the next
+      run. Consuming over Dapr is not supported yet. The default transport stays JFBus.
+      Evidence: `DaprJfbusOutboxEndToEndTest` (5: `JfbusEventingService` to the outbox on Derby to HTTP publish,
+      sidecar outage and recovery, the scheduled relay, outbox off, a broken outbox), `DaprJfbusEventsApiTest` (4,
+      header and payload mapping), `DaprEventingFacadeTest` (5), `DaprJfbusConfigurationTest` (one transport per
+      setting), `RawCloudEventPublishTest` (6), `checks.helm-chart`; real daprd:
+      `DaprdIT#rawCloudEventsReachTheSubscriberWithJsonInlineAndBytesAsBase64`.
 
 Scheduled jobs (S12) and persistent queues (S5) of `docs/dapr-migration.md`, items named by seam:
 
