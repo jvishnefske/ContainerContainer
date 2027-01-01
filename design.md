@@ -1231,6 +1231,18 @@ daprd 1.19.3 behaviour the design relies on. The fork talks to the sidecar over 
       failures, scheduling), `EventTableRelayTest` (5, the two table sources), `DaprEventRelayConfigurationTest`
       (on, storage only, off by default), `checks.helm-chart` (relay properties, refused without `dapr.enabled`);
       real daprd: `OutboxRelayIT#rowsReachTheSubscriberInOrderAndASecondRelayResumesAfterTheSavedCursor`.
+- [x] D7. KV-shaped tables on a Dapr state store (S7), one switch per table, JDBC the default:
+      `artifactory.configs.store=dapr` (`DaprConfigsStore`), `artifactory.systemStates.store=dapr`
+      (`DaprSystemStatesStore`), `artifactory.trustedKeys.store=dapr` (`DaprTrustedKeysStore`), each behind a
+      store interface the DAO implements and the service now depends on (`ConfigsStore`, `SystemStatesStore`,
+      `TrustedKeysStore`). The tables sit on `DaprKvTable`: rows plus an etag-guarded index changed in one state
+      transaction, so scans need no query API; the etag replaces the `last_modified` compare-and-set. Helm:
+      `dapr.stateTables`.
+      Evidence: `DaprKvStoresParityTest` (the same scenario on the Derby DAO and the Dapr store observes the same
+      results), `DaprKvStoresTest` (7, the configs service end to end on the Dapr store),
+      `DaprKvStoresConfigurationTest` (5), `DaprKvTableTest` (12, races staged deterministically); real daprd:
+      `DaprKvTableIT` (3: etag saves, bulk reads and transactions as the fake, concurrent inserts);
+      `checks.helm-chart`.
 
 ## Out of scope for the first iteration
 

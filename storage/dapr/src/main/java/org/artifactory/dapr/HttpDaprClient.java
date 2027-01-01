@@ -14,7 +14,9 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -92,16 +94,88 @@ public final class HttpDaprClient implements DaprClient {
         save(store, key, valueJson, true);
     }
 
-    private void save(String store, String key, String valueJson, boolean insertOnly) {
+    @Override
+    public void saveState(String store, String key, String valueJson, String etag) {
+        Objects.requireNonNull(etag, "etag");
         ArrayNode body = mapper.createArrayNode();
-        ObjectNode item = body.addObject();
-        item.put("key", key);
-        item.set("value", parse(valueJson));
-        if (insertOnly) {
-            item.putObject("options").put("concurrency", "first-write");
-        }
+        stateItem(body.addObject(), key, valueJson, etag, true);
         send(request("/v1.0/state/" + seg(store)).header("Content-Type", JSON)
                 .POST(HttpRequest.BodyPublishers.ofByteArray(write(body))), "save state");
+    }
+
+    private void save(String store, String key, String valueJson, boolean insertOnly) {
+        ArrayNode body = mapper.createArrayNode();
+        stateItem(body.addObject(), key, valueJson, null, insertOnly);
+        send(request("/v1.0/state/" + seg(store)).header("Content-Type", JSON)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(write(body))), "save state");
+    }
+
+    /** A state request item; first-write with an etag checks it, first-write without one is insert-only. */
+    private void stateItem(ObjectNode item, String key, String valueJson, String etag, boolean firstWrite) {
+        item.put("key", key);
+        if (valueJson != null) {
+            item.set("value", parse(valueJson));
+        }
+        if (etag != null) {
+            item.put("etag", etag);
+        }
+        if (firstWrite) {
+            item.putObject("options").put("concurrency", "first-write");
+        }
+    }
+
+    @Override
+    public List<StateEntry> getBulkState(String store, List<String> keys) {
+        List<StateEntry> entries = new ArrayList<>();
+        if (keys.isEmpty()) {
+            return entries;
+        }
+        ObjectNode body = mapper.createObjectNode();
+        ArrayNode keyArray = body.putArray("keys");
+        keys.forEach(keyArray::add);
+        byte[] response = send(request("/v1.0/state/" + seg(store) + "/bulk").header("Content-Type", JSON)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(write(body))), "get bulk state").body();
+        JsonNode items;
+        try {
+            items = mapper.readTree(response);
+        } catch (IOException e) {
+            throw new DaprException("Dapr get bulk state returned no JSON: " + e.getMessage(), e);
+        }
+        for (JsonNode item : items) {
+            if (item.hasNonNull("error")) {
+                throw new DaprException("Dapr get bulk state failed for key " + item.path("key").asText() + ": "
+                        + item.get("error").asText(), 500, "ERR_STATE_BULK_GET");
+            }
+            if (item.hasNonNull("data")) {
+                entries.add(new StateEntry(item.get("key").asText(), item.get("data").toString(),
+                        item.path("etag").asText("")));
+            }
+        }
+        return entries;
+    }
+
+    @Override
+    public void transact(String store, List<StateOperation> operations) {
+        if (operations.isEmpty()) {
+            return;
+        }
+        ObjectNode body = mapper.createObjectNode();
+        ArrayNode ops = body.putArray("operations");
+        for (StateOperation op : operations) {
+            ObjectNode item = ops.addObject();
+            item.put("operation", op.kind() == StateOperation.Kind.DELETE ? "delete" : "upsert");
+            boolean firstWrite = op.kind() == StateOperation.Kind.INSERT || op.etag() != null;
+            stateItem(item.putObject("request"), op.key(), op.valueJson(), op.etag(), firstWrite);
+        }
+        try {
+            send(request("/v1.0/state/" + seg(store) + "/transaction").header("Content-Type", JSON)
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(write(body))), "state transaction");
+        } catch (DaprException e) {
+            if (TRANSACTION_ERROR.equals(e.getErrorCode()) && e.getMessage().contains("etag mismatch")) {
+                throw new DaprEtagMismatchException(e.getMessage(), TRANSACTION_ERROR);
+            }
+            throw e;
+        }
     }
 
     @Override

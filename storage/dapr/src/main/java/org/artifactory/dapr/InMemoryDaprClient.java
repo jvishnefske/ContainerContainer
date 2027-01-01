@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -50,31 +51,89 @@ public final class InMemoryDaprClient implements DaprClient {
 
     @Override
     public void saveState(String store, String key, String valueJson) {
-        store(store).put(key, new StateEntry(key, valueJson, newEtag()));
+        Map<String, StateEntry> entries = store(store);
+        synchronized (entries) {
+            entries.put(key, new StateEntry(key, valueJson, newEtag()));
+        }
     }
 
     @Override
     public void insertState(String store, String key, String valueJson) {
-        StateEntry previous = store(store).putIfAbsent(key, new StateEntry(key, valueJson, newEtag()));
-        if (previous != null) {
-            throw new DaprEtagMismatchException("possible etag mismatch: " + key + " exists", "ERR_STATE_SAVE");
+        Map<String, StateEntry> entries = store(store);
+        synchronized (entries) {
+            if (entries.containsKey(key)) {
+                throw new DaprEtagMismatchException("possible etag mismatch: " + key + " exists", "ERR_STATE_SAVE");
+            }
+            entries.put(key, new StateEntry(key, valueJson, newEtag()));
+        }
+    }
+
+    @Override
+    public void saveState(String store, String key, String valueJson, String etag) {
+        Objects.requireNonNull(etag, "etag");
+        Map<String, StateEntry> entries = store(store);
+        synchronized (entries) {
+            if (!etagMatches(entries.get(key), etag)) {
+                throw new DaprEtagMismatchException("possible etag mismatch saving " + key, "ERR_STATE_SAVE");
+            }
+            entries.put(key, new StateEntry(key, valueJson, newEtag()));
+        }
+    }
+
+    @Override
+    public List<StateEntry> getBulkState(String store, List<String> keys) {
+        Map<String, StateEntry> entries = store(store);
+        List<StateEntry> found = new ArrayList<>();
+        synchronized (entries) {
+            for (String key : keys) {
+                StateEntry entry = entries.get(key);
+                if (entry != null) {
+                    found.add(entry);
+                }
+            }
+        }
+        return found;
+    }
+
+    @Override
+    public void transact(String store, List<StateOperation> operations) {
+        Map<String, StateEntry> entries = store(store);
+        synchronized (entries) {
+            for (StateOperation op : operations) {
+                StateEntry current = entries.get(op.key());
+                boolean ok = switch (op.kind()) {
+                    case INSERT -> current == null;
+                    case UPSERT, DELETE -> op.etag() == null || etagMatches(current, op.etag());
+                };
+                if (!ok) {
+                    throw new DaprEtagMismatchException("error while executing state transaction: possible etag "
+                            + "mismatch on " + op.key(), TRANSACTION_ERROR);
+                }
+            }
+            for (StateOperation op : operations) {
+                if (op.kind() == StateOperation.Kind.DELETE) {
+                    entries.remove(op.key());
+                } else {
+                    entries.put(op.key(), new StateEntry(op.key(), op.valueJson(), newEtag()));
+                }
+            }
         }
     }
 
     @Override
     public void deleteState(String store, String key, String etag) {
         Map<String, StateEntry> entries = store(store);
-        if (etag == null) {
+        synchronized (entries) {
+            StateEntry current = entries.get(key);
+            if (etag != null && current != null && !current.etag().equals(etag)) {
+                throw new DaprEtagMismatchException("possible etag mismatch deleting " + key, "ERR_STATE_DELETE");
+            }
             entries.remove(key);
-            return;
         }
-        StateEntry current = entries.get(key);
-        if (current == null) {
-            return;
-        }
-        if (!current.etag().equals(etag) || !entries.remove(key, current)) {
-            throw new DaprEtagMismatchException("possible etag mismatch deleting " + key, "ERR_STATE_DELETE");
-        }
+    }
+
+    private static boolean etagMatches(StateEntry current, String etag) {
+        return current != null && current.etag().equals(etag);
     }
 
     @Override

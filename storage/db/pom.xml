@@ -51,6 +51,13 @@
             <artifactId>artifactory-storage-common</artifactId>
         </dependency>
 
+        <!-- Fork: KV-shaped tables on a Dapr state store, opt-in (org.artifactory.storage.db.dapr) -->
+        <dependency>
+            <groupId>org.artifactory</groupId>
+            <artifactId>containercontainer-dapr</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+
         <dependency>
             <groupId>org.apache.tomcat</groupId>
             <artifactId>tomcat-jdbc</artifactId>

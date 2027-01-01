@@ -23,7 +23,7 @@ package org.artifactory.keys;
 import lombok.AllArgsConstructor;
 import org.artifactory.api.keys.TrustedKeysService;
 import org.artifactory.model.keys.TrustedKeyImpl;
-import org.artifactory.storage.db.keys.dao.TrustedKeysDao;
+import org.artifactory.storage.db.keys.dao.TrustedKeysStore;
 import org.artifactory.storage.db.keys.model.DbTrustedKey;
 import org.jfrog.storage.StorageException;
 import org.springframework.stereotype.Service;
@@ -41,7 +41,8 @@ import java.util.stream.Collectors;
 @AllArgsConstructor
 public class TrustedKeysServiceImpl implements TrustedKeysService {
 
-    private TrustedKeysDao dao;
+    /** {@code TrustedKeysDao} (JDBC) unless artifactory.trustedKeys.store=dapr selects the Dapr store (@Primary). */
+    private TrustedKeysStore dao;
 
     @Override
     @Nonnull

@@ -55,7 +55,8 @@ public class ExceedingRowsViolationService implements ContextReadinessListener {
     private static final long DIRTY_LOOKBACK_MS = TimeUnit.HOURS.toMillis(1);
     private static final int QUEUE_CAPACITY = 100;
 
-    private final SystemStatesDao systemStatesDao;
+    /** {@link SystemStatesDao} (JDBC) unless artifactory.systemStates.store=dapr selects the Dapr store. */
+    private final SystemStatesStore systemStatesDao;
     private final ExecutorService executor;
     private final AtomicLong lastCleanupTimeMs = new AtomicLong(0);
     private final AtomicLong droppedViolationCount = new AtomicLong(0);
@@ -70,7 +71,7 @@ public class ExceedingRowsViolationService implements ContextReadinessListener {
     private volatile File markerFile;
 
     @Autowired
-    public ExceedingRowsViolationService(SystemStatesDao systemStatesDao) {
+    public ExceedingRowsViolationService(SystemStatesStore systemStatesDao) {
         this(systemStatesDao, createBoundedExecutor());
     }
 
@@ -81,7 +82,7 @@ public class ExceedingRowsViolationService implements ContextReadinessListener {
                 r -> new Thread(r, "exceeding-rows-violation-service"));
     }
 
-    ExceedingRowsViolationService(SystemStatesDao systemStatesDao, ExecutorService executor) {
+    ExceedingRowsViolationService(SystemStatesStore systemStatesDao, ExecutorService executor) {
         this.systemStatesDao = systemStatesDao;
         this.executor = executor;
     }

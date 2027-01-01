@@ -41,7 +41,7 @@ import java.sql.SQLException;
  * @author Yossi Shaul
  */
 @Repository
-public class ConfigsDao extends BaseDao {
+public class ConfigsDao extends BaseDao implements ConfigsStore {
 
     @Autowired
     public ConfigsDao(ArtifactoryJdbcHelper jdbcHelper) {

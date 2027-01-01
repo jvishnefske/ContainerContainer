@@ -5,6 +5,7 @@ import org.artifactory.dapr.DaprException;
 import org.artifactory.dapr.FakeDaprdServer;
 import org.artifactory.dapr.InMemoryDaprClient;
 import org.artifactory.dapr.StateEntry;
+import org.artifactory.dapr.StateOperation;
 import org.jfrog.storage.binstore.common.BinaryElementImpl;
 import org.jfrog.storage.binstore.common.BinaryElementRequestImpl;
 import org.jfrog.storage.binstore.config.model.Param;
@@ -30,6 +31,7 @@ import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Random;
@@ -401,6 +403,21 @@ class DaprBinaryProviderTest {
                 throw new DaprException("state store down", 500, "ERR_STATE_SAVE");
             }
             delegate.insertState(store, key, valueJson);
+        }
+
+        @Override
+        public void saveState(String store, String key, String valueJson, String etag) {
+            delegate.saveState(store, key, valueJson, etag);
+        }
+
+        @Override
+        public List<StateEntry> getBulkState(String store, List<String> keys) {
+            return delegate.getBulkState(store, keys);
+        }
+
+        @Override
+        public void transact(String store, List<StateOperation> operations) {
+            delegate.transact(store, operations);
         }
 
         @Override

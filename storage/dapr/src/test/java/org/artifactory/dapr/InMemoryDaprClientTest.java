@@ -15,6 +15,88 @@ class InMemoryDaprClientTest {
     private final InMemoryDaprClient dapr = new InMemoryDaprClient();
 
     @Test
+    void etagSavesAndTransactionsFollowDaprd() {
+        assertThatThrownBy(() -> dapr.saveState("s", "k", "1", "any")).isInstanceOf(DaprEtagMismatchException.class);
+        dapr.saveState("s", "k", "1");
+        String etag = dapr.getState("s", "k").orElseThrow().etag();
+        dapr.saveState("s", "k", "2", etag);
+        assertThatThrownBy(() -> dapr.saveState("s", "k", "3", etag)).isInstanceOf(DaprEtagMismatchException.class);
+        assertThat(dapr.getBulkState("s", List.of("k", "nope"))).extracting(StateEntry::valueJson)
+                .containsExactly("2");
+
+        String current = dapr.getState("s", "k").orElseThrow().etag();
+        for (StateOperation losing : List.of(StateOperation.upsert("k", "4", etag), StateOperation.insert("k", "4"),
+                StateOperation.delete("k", etag), StateOperation.delete("absent", "x"),
+                StateOperation.upsert("absent", "4", "x"))) {
+            assertThatThrownBy(() -> dapr.transact("s", List.of(StateOperation.upsert("side", "1", null), losing)))
+                    .isInstanceOf(DaprEtagMismatchException.class)
+                    .satisfies(e -> assertThat(((DaprException) e).getErrorCode())
+                            .isEqualTo(DaprClient.TRANSACTION_ERROR));
+        }
+        assertThat(dapr.getState("s", "side")).isEmpty();
+
+        dapr.transact("s", List.of(StateOperation.upsert("k", "5", current), StateOperation.insert("n", "1"),
+                StateOperation.delete("absent", null)));
+        assertThat(dapr.getState("s", "k").orElseThrow().valueJson()).isEqualTo("5");
+        dapr.transact("s", List.of(StateOperation.delete("n", dapr.getState("s", "n").orElseThrow().etag())));
+        assertThat(dapr.stateKeys("s")).containsExactly("k");
+    }
+
+    @Test
+    void aNarrowDoubleRefusesTheKvCallsLoudly() {
+        DaprClient narrow = new DaprClient() {
+            @Override
+            public java.util.Optional<StateEntry> getState(String store, String key) {
+                return java.util.Optional.empty();
+            }
+
+            @Override
+            public void saveState(String store, String key, String valueJson) {
+            }
+
+            @Override
+            public void insertState(String store, String key, String valueJson) {
+            }
+
+            @Override
+            public void deleteState(String store, String key, String etag) {
+            }
+
+            @Override
+            public byte[] invokeBinding(String binding, String operation, byte[] data, Map<String, String> metadata) {
+                return new byte[0];
+            }
+
+            @Override
+            public void publish(String pubsub, String topic, byte[] body, String contentType,
+                                Map<String, String> metadata) {
+            }
+
+            @Override
+            public boolean isHealthy() {
+                return true;
+            }
+        };
+        assertThatThrownBy(() -> narrow.saveState("s", "k", "1", "e"))
+                .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> narrow.getBulkState("s", List.of("k")))
+                .isInstanceOf(UnsupportedOperationException.class);
+        assertThatThrownBy(() -> narrow.transact("s", List.of()))
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    void stateOperationsAreWellFormed() {
+        assertThatThrownBy(() -> new StateOperation(StateOperation.Kind.DELETE, "k", "1", null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new StateOperation(StateOperation.Kind.INSERT, "k", "1", "e"))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> StateOperation.upsert("k", null, null)).isInstanceOf(NullPointerException.class);
+        assertThatThrownBy(() -> StateOperation.delete(null, null)).isInstanceOf(NullPointerException.class);
+        assertThat(StateOperation.delete("k", "e").valueJson()).isNull();
+    }
+
+    @Test
     void everyWriteGetsANewEtag() {
         dapr.saveState("s", "k", "1");
         String first = dapr.getState("s", "k").orElseThrow().etag();

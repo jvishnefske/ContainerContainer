@@ -39,7 +39,7 @@ import static java.util.Optional.ofNullable;
  * @author Rotem Kfir
  */
 @Repository
-public class TrustedKeysDao extends BaseDao {
+public class TrustedKeysDao extends BaseDao implements TrustedKeysStore {
 
     public static final String TRUSTED_KEYS_TABLE = "trusted_keys";
 

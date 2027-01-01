@@ -6,8 +6,8 @@
 #     INITIAL_ADMIN_PASSWORD_FILE from its own read-only mount, the master key from a secretKeyRef, and
 #     -Dartifactory.security.externalAdminGroups in JAVA_OPTIONS;
 #   - dapr.enabled adds the Dapr sidecar annotations (none by default) and dapr.eventsPubsub the UEM v2 over Dapr
-#     system properties, dapr.eventRelayPubsub the event table relay's; either without dapr.enabled fails the
-#     render;
+#     system properties, dapr.eventRelayPubsub the event table relay's, dapr.stateTables the KV tables' store
+#     switches; any of them without dapr.enabled fails the render, as does an unknown state table;
 #   - replicas other than 1 fail the render;
 #   - values.yaml sets no password, token or key value, and no render contains a Secret or a default credential.
 {
@@ -65,6 +65,17 @@ runCommand "check-helm-chart"
       fail "dapr.eventRelayPubsub rendered without dapr.enabled"
     fi
     has relay.err 'dapr.eventRelayPubsub needs dapr.enabled=true'
+
+    helm template t chart --set dapr.enabled=true --set 'dapr.stateTables={configs,trustedKeys}' > kv.yaml
+    has kv.yaml 'value: "-Dartifactory.configs.store=dapr -Dartifactory.trustedKeys.store=dapr -Dartifactory.dapr.state.store=statestore"'
+    if helm template t chart --set 'dapr.stateTables={configs}' > /dev/null 2> kv.err; then
+      fail "dapr.stateTables rendered without dapr.enabled"
+    fi
+    has kv.err 'dapr.stateTables needs dapr.enabled=true'
+    if helm template t chart --set dapr.enabled=true --set 'dapr.stateTables={nodes}' > /dev/null 2> kv.err; then
+      fail "an unknown state table rendered"
+    fi
+    has kv.err 'unknown table "nodes"'
 
     helm template t chart \
       --set initialAdmin.tokenSecret.name=setup-token \

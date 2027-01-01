@@ -16,6 +16,7 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
@@ -85,6 +86,123 @@ class HttpDaprClientTest {
         assertThat(daprd.requests().stream().filter(r -> r.method().equals("DELETE"))
                 .map(r -> r.headers().get("if-match"))).containsExactly("stale", etag);
         client.deleteState("statestore", "absent", null);
+    }
+
+    @Test
+    void anEtagSaveChecksTheEtagWithFirstWriteConcurrency() throws Exception {
+        assertThatThrownBy(() -> client.saveState("statestore", "k", "1", "any"))
+                .isInstanceOf(DaprEtagMismatchException.class);
+        client.saveState("statestore", "k", "1");
+        String etag = client.getState("statestore", "k").orElseThrow().etag();
+
+        client.saveState("statestore", "k", "2", etag);
+        assertThatThrownBy(() -> client.saveState("statestore", "k", "3", etag))
+                .isInstanceOf(DaprEtagMismatchException.class)
+                .satisfies(e -> assertThat(((DaprException) e).getStatus()).isEqualTo(409));
+
+        assertThat(client.getState("statestore", "k").orElseThrow().valueJson()).isEqualTo("2");
+        JsonNode body = mapper.readTree(daprd.requests().get(3).body());
+        assertThat(body.get(0).get("etag").asText()).isEqualTo(etag);
+        assertThat(body.get(0).get("options").get("concurrency").asText()).isEqualTo("first-write");
+    }
+
+    @Test
+    void bulkGetReturnsThePresentKeysInOrder() throws Exception {
+        assertThat(client.getBulkState("statestore", List.of())).isEmpty();
+        assertThat(daprd.requests()).isEmpty();
+        client.saveState("statestore", "b", "{\"v\":2}");
+        client.saveState("statestore", "a", "{\"v\":1}");
+
+        List<StateEntry> entries = client.getBulkState("statestore", List.of("a", "nope", "b"));
+
+        assertThat(entries).extracting(StateEntry::key).containsExactly("a", "b");
+        assertThat(entries.getFirst().valueJson()).isEqualTo("{\"v\":1}");
+        assertThat(entries.getFirst().etag()).isEqualTo(daprd.backend().getState("statestore", "a").orElseThrow()
+                .etag());
+        FakeDaprdServer.Recorded bulk = daprd.requests().getLast();
+        assertThat(bulk.path()).isEqualTo("/v1.0/state/statestore/bulk");
+        assertThat(mapper.readTree(bulk.body()).get("keys")).hasSize(3);
+    }
+
+    @Test
+    void aBulkItemErrorFailsTheRead() throws IOException {
+        HttpServer bulk = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        bulk.createContext("/", exchange -> {
+            byte[] body = "[{\"key\":\"a\",\"error\":\"store down\"}]".getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(200, body.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(body);
+            }
+        });
+        bulk.start();
+        try {
+            HttpDaprClient c = new HttpDaprClient(URI.create("http://127.0.0.1:" + bulk.getAddress().getPort()),
+                    null, Duration.ofSeconds(5));
+            assertThatThrownBy(() -> c.getBulkState("statestore", List.of("a")))
+                    .isInstanceOf(DaprException.class)
+                    .hasMessageContaining("store down");
+        } finally {
+            bulk.stop(0);
+        }
+    }
+
+    @Test
+    void aTransactionSendsEveryOperationAndMapsALostCheckToAnEtagMismatch() throws Exception {
+        client.transact("statestore", List.of());
+        assertThat(daprd.requests()).isEmpty();
+        client.saveState("statestore", "old", "0");
+        String etag = client.getState("statestore", "old").orElseThrow().etag();
+
+        client.transact("statestore", List.of(StateOperation.insert("new", "{\"n\":1}"),
+                StateOperation.upsert("old", "1", etag), StateOperation.upsert("free", "2", null),
+                StateOperation.delete("gone", null)));
+
+        JsonNode ops = mapper.readTree(daprd.requests().get(2).body()).get("operations");
+        assertThat(daprd.requests().get(2).path()).isEqualTo("/v1.0/state/statestore/transaction");
+        assertThat(ops.get(0).get("operation").asText()).isEqualTo("upsert");
+        assertThat(ops.get(0).get("request").get("options").get("concurrency").asText()).isEqualTo("first-write");
+        assertThat(ops.get(0).get("request").has("etag")).isFalse();
+        assertThat(ops.get(1).get("request").get("etag").asText()).isEqualTo(etag);
+        assertThat(ops.get(1).get("request").get("options").get("concurrency").asText()).isEqualTo("first-write");
+        assertThat(ops.get(2).get("request").has("options")).isFalse();
+        assertThat(ops.get(3).get("operation").asText()).isEqualTo("delete");
+        assertThat(ops.get(3).get("request").has("value")).isFalse();
+        assertThat(client.getState("statestore", "new")).isPresent();
+
+        // stale etag on "old": daprd answers 500 ERR_STATE_TRANSACTION, nothing applies
+        assertThatThrownBy(() -> client.transact("statestore", List.of(
+                StateOperation.upsert("other", "3", null), StateOperation.upsert("old", "4", etag))))
+                .isInstanceOf(DaprEtagMismatchException.class)
+                .satisfies(e -> assertThat(((DaprException) e).getErrorCode()).isEqualTo("ERR_STATE_TRANSACTION"));
+        assertThat(client.getState("statestore", "other")).isEmpty();
+    }
+
+    @Test
+    void aTransactionErrorThatIsNotAnEtagMismatchStaysADaprException() throws IOException {
+        HttpServer failing = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        failing.createContext("/", exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            String doc = path.contains("other")
+                    ? "{\"errorCode\":\"ERR_STATE_STORE_NOT_FOUND\",\"message\":\"possible etag mismatch\"}"
+                    : "{\"errorCode\":\"ERR_STATE_TRANSACTION\",\"message\":\"transactions not supported\"}";
+            byte[] body = doc.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(500, body.length);
+            try (OutputStream out = exchange.getResponseBody()) {
+                out.write(body);
+            }
+        });
+        failing.start();
+        try {
+            HttpDaprClient c = new HttpDaprClient(URI.create("http://127.0.0.1:" + failing.getAddress().getPort()),
+                    null, Duration.ofSeconds(5));
+            for (String store : List.of("statestore", "other")) {
+                assertThatThrownBy(() -> c.transact(store, List.of(StateOperation.delete("k", null))))
+                        .isInstanceOf(DaprException.class)
+                        .isNotInstanceOf(DaprEtagMismatchException.class);
+            }
+        } finally {
+            failing.stop(0);
+        }
     }
 
     @Test

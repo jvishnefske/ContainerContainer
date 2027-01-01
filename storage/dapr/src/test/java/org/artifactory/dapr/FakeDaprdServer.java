@@ -2,6 +2,7 @@ package org.artifactory.dapr;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -14,6 +15,7 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
@@ -84,7 +86,9 @@ public final class FakeDaprdServer implements AutoCloseable {
                 }
                 route(exchange, uri, body);
             } catch (DaprEtagMismatchException e) {
-                error(exchange, 409, e.getErrorCode(), e.getMessage());
+                // daprd answers a lost check inside a transaction with 500, a lost single save/delete with 409
+                int status = DaprClient.TRANSACTION_ERROR.equals(e.getErrorCode()) ? 500 : 409;
+                error(exchange, status, e.getErrorCode(), e.getMessage());
             } catch (DaprException e) {
                 error(exchange, e.getStatus(), e.getErrorCode(), e.getMessage());
             }
@@ -141,10 +145,34 @@ public final class FakeDaprdServer implements AutoCloseable {
                 }
             }
             case "POST" -> {
+                if (parts.length > 2 && "transaction".equals(parts[2])) {
+                    backend.transact(store, transaction(mapper.readTree(body)));
+                    respond(exchange, 204, new byte[0], null);
+                    return;
+                }
+                if (parts.length > 2 && "bulk".equals(parts[2])) {
+                    List<String> keys = new ArrayList<>();
+                    mapper.readTree(body).path("keys").forEach(k -> keys.add(k.asText()));
+                    Map<String, StateEntry> found = new HashMap<>();
+                    backend.getBulkState(store, keys).forEach(e -> found.put(e.key(), e));
+                    ArrayNode out = mapper.createArrayNode();
+                    for (String key : keys) {
+                        ObjectNode item = out.addObject().put("key", key);
+                        StateEntry entry = found.get(key);
+                        if (entry != null) {
+                            item.set("data", mapper.readTree(entry.valueJson()));
+                            item.put("etag", entry.etag());
+                        }
+                    }
+                    respond(exchange, 200, mapper.writeValueAsBytes(out), "application/json");
+                    return;
+                }
                 for (JsonNode item : mapper.readTree(body)) {
                     String value = mapper.writeValueAsString(item.get("value"));
-                    if ("first-write".equals(item.path("options").path("concurrency").asText())
-                            && !item.hasNonNull("etag")) {
+                    boolean firstWrite = "first-write".equals(item.path("options").path("concurrency").asText());
+                    if (item.hasNonNull("etag")) {
+                        backend.saveState(store, item.get("key").asText(), value, item.get("etag").asText());
+                    } else if (firstWrite) {
                         backend.insertState(store, item.get("key").asText(), value);
                     } else {
                         backend.saveState(store, item.get("key").asText(), value);
@@ -158,6 +186,25 @@ public final class FakeDaprdServer implements AutoCloseable {
             }
             default -> error(exchange, 405, "ERR_METHOD", method);
         }
+    }
+
+    /** The operations of a {@code /transaction} body, as daprd reads them. */
+    private List<StateOperation> transaction(JsonNode body) throws IOException {
+        List<StateOperation> operations = new ArrayList<>();
+        for (JsonNode op : body.path("operations")) {
+            JsonNode request = op.get("request");
+            String key = request.get("key").asText();
+            String etag = request.hasNonNull("etag") ? request.get("etag").asText() : null;
+            if ("delete".equals(op.path("operation").asText())) {
+                operations.add(StateOperation.delete(key, etag));
+                continue;
+            }
+            String value = mapper.writeValueAsString(request.get("value"));
+            boolean firstWrite = "first-write".equals(request.path("options").path("concurrency").asText());
+            operations.add(etag == null && firstWrite ? StateOperation.insert(key, value)
+                    : StateOperation.upsert(key, value, etag));
+        }
+        return operations;
     }
 
     private byte[] readLimited(InputStream in) throws IOException {

@@ -2,7 +2,9 @@
 
 Dapr component definitions for the fork's Dapr seams (see `docs/dapr-migration.md`). Component names are the
 contract with the code: `statestore` and `blobs` back the `dapr` binary provider (binarystore.xml parameters
-`stateStore` and `binding`), `pubsub` carries UEM v2 events (`artifactory.uemv2.dapr.pubsub`). Swap a component's
+`stateStore` and `binding`), `pubsub` carries UEM v2 events (`artifactory.uemv2.dapr.pubsub`), and `statestore`
+also holds the KV-shaped tables switched to Dapr (`artifactory.<table>.store=dapr`, `artifactory.dapr.state.store`;
+the store must support transactions, as state.sqlite and state.postgresql do). Swap a component's
 `type` and `metadata` to change the backing service; the Artifactory side does not change.
 
 - `local/`: self-hosted, no external service: `state.sqlite`, `bindings.localstorage` and `pubsub.in-memory` under

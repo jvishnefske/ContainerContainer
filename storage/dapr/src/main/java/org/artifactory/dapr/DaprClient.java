@@ -1,5 +1,6 @@
 package org.artifactory.dapr;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -23,6 +24,9 @@ import java.util.Optional;
  */
 public interface DaprClient {
 
+    /** daprd's error code for a failed state transaction, a lost etag check included (with HTTP 500). */
+    String TRANSACTION_ERROR = "ERR_STATE_TRANSACTION";
+
     /** The entry stored under {@code key}, or empty when the key is absent. */
     Optional<StateEntry> getState(String store, String key);
 
@@ -35,6 +39,40 @@ public interface DaprClient {
      * @throws DaprEtagMismatchException when the key already exists
      */
     void insertState(String store, String key, String valueJson);
+
+    /*
+     * The three calls below (etag save, bulk get, transactions) came with the KV tables (S7). Both real clients
+     * implement them; the defaults only keep narrow test doubles that never use them compiling.
+     */
+
+    /**
+     * Stores {@code valueJson} under {@code key} only when the stored entry still has {@code etag} (optimistic
+     * update). An absent key never matches (daprd answers 409 ERR_STATE_SAVE).
+     *
+     * @throws DaprEtagMismatchException when the key is absent or its etag changed
+     */
+    default void saveState(String store, String key, String valueJson, String etag) {
+        throw new UnsupportedOperationException(getClass().getName() + " has no etag saves");
+    }
+
+    /** The entries stored under {@code keys}, in the order of {@code keys}; absent keys are left out. */
+    default List<StateEntry> getBulkState(String store, List<String> keys) {
+        throw new UnsupportedOperationException(getClass().getName() + " has no bulk reads");
+    }
+
+    /**
+     * Applies {@code operations} as one state transaction: all of them or none. The store must support
+     * transactions (state.sqlite and state.postgresql do).
+     * <p>
+     * daprd reports a lost etag or insert check inside a transaction as HTTP 500 {@code ERR_STATE_TRANSACTION}
+     * with "possible etag mismatch" in the message (measured on 1.19.3), not as 409; this client maps it to
+     * {@link DaprEtagMismatchException}.
+     *
+     * @throws DaprEtagMismatchException when any operation's etag or insert check fails (nothing was applied)
+     */
+    default void transact(String store, List<StateOperation> operations) {
+        throw new UnsupportedOperationException(getClass().getName() + " has no state transactions");
+    }
 
     /**
      * Deletes {@code key}. With a non-null {@code etag} the delete happens only if the stored etag still matches.

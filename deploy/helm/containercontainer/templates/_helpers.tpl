@@ -29,7 +29,8 @@ app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end }}
 
-{{/* JAVA_OPTIONS: the external admin groups as a system property, UEM v2 over Dapr, then the user's options. */}}
+{{/* JAVA_OPTIONS: the external admin groups as a system property, UEM v2 over Dapr, the event relay, the KV
+tables on Dapr, then the user's options. */}}
 {{- define "containercontainer.javaOptions" -}}
 {{- $opts := list }}
 {{- with .Values.security.externalAdminGroups }}
@@ -51,6 +52,18 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- fail "dapr.eventRelayPubsub needs dapr.enabled=true (the events go through the Dapr sidecar)" }}
 {{- end }}
 {{- $opts = append $opts (printf "-Dartifactory.dapr.eventRelay.enabled=true -Dartifactory.dapr.eventRelay.pubsub=%s -Dartifactory.dapr.eventRelay.statestore=%s" . (required "dapr.eventRelayStatestore must name the state store for the relay cursors" $.Values.dapr.eventRelayStatestore)) }}
+{{- end }}
+{{- with .Values.dapr.stateTables }}
+{{- if not $.Values.dapr.enabled }}
+{{- fail "dapr.stateTables needs dapr.enabled=true (the tables live behind the Dapr sidecar)" }}
+{{- end }}
+{{- range . }}
+{{- if not (has . (list "configs" "systemStates" "trustedKeys")) }}
+{{- fail (printf "dapr.stateTables: unknown table %q (known: configs, systemStates, trustedKeys)" .) }}
+{{- end }}
+{{- $opts = append $opts (printf "-Dartifactory.%s.store=dapr" .) }}
+{{- end }}
+{{- $opts = append $opts (printf "-Dartifactory.dapr.state.store=%s" $.Values.dapr.stateStore) }}
 {{- end }}
 {{- with .Values.javaOptions }}
 {{- $opts = append $opts . }}

@@ -23,6 +23,7 @@ package org.artifactory.storage.db.fs.service;
 import org.apache.commons.lang3.StringUtils;
 import org.artifactory.storage.StorageException;
 import org.artifactory.storage.db.fs.dao.ConfigsDao;
+import org.artifactory.storage.db.fs.dao.ConfigsStore;
 import org.artifactory.storage.db.fs.dao.VersionConfigDao;
 import org.artifactory.storage.fs.service.ConfigsService;
 import org.artifactory.storage.fs.service.ConfigsServiceKey;
@@ -48,8 +49,9 @@ import java.util.Objects;
 public class ConfigsServiceImpl implements ConfigsService {
     private static final Logger log = LoggerFactory.getLogger(ConfigsServiceImpl.class);
 
+    /** {@link ConfigsDao} (JDBC) unless the Dapr store is selected (artifactory.configs.store=dapr, @Primary). */
     @Autowired
-    private ConfigsDao configsDao;
+    private ConfigsStore configsDao;
 
     @Autowired
     private VersionConfigDao versionConfigDao;

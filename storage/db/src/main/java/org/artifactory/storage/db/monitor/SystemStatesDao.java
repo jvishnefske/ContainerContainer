@@ -24,7 +24,7 @@ import java.util.List;
  * @author Eli Fishman
  */
 @Repository
-public class SystemStatesDao extends BaseDao {
+public class SystemStatesDao extends BaseDao implements SystemStatesStore {
 
     @Autowired
     public SystemStatesDao(ArtifactoryJdbcHelper jdbcHelper) {

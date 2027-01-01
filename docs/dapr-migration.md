@@ -34,7 +34,7 @@ caches.
 | S4 | Node event log (`node_events`, `node_event_cursor`, `node_events_tmp`, `node_events_errors`) and storage events (`storage_events`) | `EventsDao`, `EventsServiceImpl`, `StorageEventsDao`, `NodeEventsCursorDao`, metadata/replication/GC consumers | ordered, replayable log written in the **same DB transaction** as the node change, consumed by cursors | pub/sub for fan-out | **Partial** | pub/sub is not a log: no replay, at-least-once, order only per partition. Keep the table as the source of truth (it is the transactional outbox) and add a relay that publishes each event to `pubsub` after commit; cursor consumers move to subscriptions only where replay is not needed | **3 (relay done)** |
 | S5 | Persistent queues | `queue/services/PersistentQueueImpl`, `PersistentQueueCursorServiceImpl`, reduction behaviours (`EliminateEventBehavior`, `SimilarPathDedupBehavior`, ...) | DB cursors over S4 with batch dedupe | pub/sub + **workflow** | Partial | after S4's relay: consumers as subscriptions on a durable broker (Kafka, NATS JetStream); batch dedupe runs in the consumer; retries/backoff as Dapr resiliency policies | 6 |
 | S6 | In-process async work | `workqueue/WorkQueueImpl`, `AsyncWorkQueueServiceImpl`, `NonBlockingOnWriteQueue`, `@Async` (43) | JVM executors, nothing persisted | none needed | n/a | stays in process: it is not persistence or inter-process messaging. Revisit only for HA fan-out (S12) | - |
-| S7 | KV-shaped tables | `ConfigsDao` (`configs`: name -> blob, optimistic update on `last_modified`), `SystemStatesDao`, `TrustedKeysDao`, `TransparentRepositoryConfigDao`, `NodeMetaInfoDao`, `GridTopologyDao`, `FederatedMirrorsMetadataDao`, `TasksDao`, `WatchesDao` | single-key get/put/delete, optimistic concurrency, few scans | **state store** (etag = optimistic update, transactions for multi-key, TTL) | **Yes** | a `KvStore` seam per DAO with the JDBC implementation as default and a Dapr one (`DaprClient` state calls; etag replaces `last_modified` compare-and-set). `configs` first: it holds the config descriptor, so parity is easy to test end to end | 2 |
+| S7 | KV-shaped tables | `ConfigsDao` (`configs`: name -> blob, optimistic update on `last_modified`), `SystemStatesDao`, `TrustedKeysDao`, `TransparentRepositoryConfigDao`, `NodeMetaInfoDao`, `GridTopologyDao`, `FederatedMirrorsMetadataDao`, `TasksDao`, `WatchesDao` | single-key get/put/delete, optimistic concurrency, few scans | **state store** (etag = optimistic update, transactions for multi-key, TTL) | **Yes** | a `KvStore` seam per DAO with the JDBC implementation as default and a Dapr one (`DaprClient` state calls; etag replaces `last_modified` compare-and-set). `configs` first: it holds the config descriptor, so parity is easy to test end to end | **2: `configs`, `system_states`, `trusted_keys` done** (see "Phase 2, S7") |
 | S8 | Relational core: nodes, properties, builds, stats, traffic, policies, bundles | `NodesDao` (44 queries on `nodes`), `PropertiesDao`, `BuildsDao` (14 joins), `ArtifactBundlesDao`, `StatsDao`, AQL (`storage/db/.../aql`, 369 classes) | SQL with joins, aggregates, `FOR UPDATE`, streaming result sets, multi-statement DB transactions, 5 dialects | state store query API (alpha), **bindings.postgresql** (`exec`/`query`) | **No** | The state store is key/value: its query API has no joins, aggregates, locks or cross-key transactions, and AQL compiles to joins over `nodes`, `node_props`, `archive_*` and `build_*`. The PostgreSQL binding runs one statement per call: no transaction spans two calls, no streaming, no batches, no BLOB columns, so it cannot carry the DAO layer either. Design: **the relational core stays on JDBC**; its credentials and connection settings move to a Dapr secret store (S10). A full rewrite onto a document store is a product decision, not a migration step, and is out of scope | 5 (credentials only) |
 | S9 | Schema and migrations | `ddl/schema.sql`, `conversion/<db>/*.sql`, 295 converters, `MigrationStatusDao`, `DbVersionDao` | DDL per dialect | none | No | stays with S8. Dapr state stores create their own tables (`tablePrefix`) | - |
 | S10 | Secrets | `master.key`, DB password in `system.yaml`, binarystore credentials (encrypted with the master key), join/signing keys | files and env | **secret store** (Kubernetes, Vault, local file) | Yes | read through `DaprClient` secrets at startup with the file as fallback; Helm maps Secrets to the Dapr Kubernetes secret store | 5 |
@@ -108,6 +108,41 @@ Ordering and loss, from how the code writes and consumes the tables:
 
 Default flip (after parity): the relay changes no existing behaviour, so parity is the consumers' side; each
 cursor consumer moves to a subscription only where it needs no replay (S5).
+## Phase 2, S7: KV-shaped tables on the state store
+
+- **Seam.** Each table gets a store interface in `storage/db` that its DAO implements and its service depends on:
+  `ConfigsStore` (`ConfigsServiceImpl`), `SystemStatesStore` (`ExceedingRowsViolationService`), `TrustedKeysStore`
+  (`TrustedKeysServiceImpl`). `DaprKvStoresConfiguration` adds a `@Primary` Dapr implementation only when that
+  table's switch says so; the JDBC DAO stays registered either way.
+- **Switches**, all `jdbc` by default: `artifactory.configs.store=dapr`, `artifactory.systemStates.store=dapr`,
+  `artifactory.trustedKeys.store=dapr`. Shared: `artifactory.dapr.state.store` (default `statestore`; it must support
+  transactions), `artifactory.dapr.endpoint`, `artifactory.dapr.timeoutSeconds`. Helm: `dapr.stateTables` (with
+  `dapr.enabled`) and `dapr.stateStore`.
+- **Layout** (`storage/dapr`, `org.artifactory.dapr.state.DaprKvTable`): row `id` of table `t` is the key `t:id`; the
+  key `t#index` lists the table's ids. Inserts and deletes change the row and the index in one state transaction
+  guarded by the index's etag; updates change only the row, guarded by the row's etag. So the index never disagrees
+  with the rows, two inserts of one id cannot both win, and scans (`findAll`, `findByAlias`, `LIKE` deletes,
+  per-use-case time filters) work without the state store query API (alpha, and missing from most stores).
+  `system_states` is one table per use case (`system_states.<url-encoded use case>`).
+- **Optimistic update.** `ConfigsService.updateConfigIfLastModificationMatch` (the config descriptor's
+  compare-and-set) compares `lastModified` in the row and writes with the row's etag; losing the etag race re-reads
+  and compares again, which is what the JDBC `UPDATE ... WHERE last_modified = ?` does in one statement.
+- **Parity.** `DaprKvStoresParityTest` runs one scenario per table against the Derby DAO and the Dapr store and
+  requires the same observations: row counts, nulls, primary key and unique alias violations (`SQLException`),
+  `NOT NULL` columns, SQL `LIKE` with `%` and `_`, binary config data, use case isolation. Sidecar failures surface as
+  `SQLException`, so the services keep their JDBC error handling (`StorageException`).
+- **Measured on daprd 1.19.3** (`DaprKvTableIT`): a save with an etag on an absent key is 409 `ERR_STATE_SAVE`; a lost
+  etag or insert-only check inside a transaction is HTTP **500** `ERR_STATE_TRANSACTION` with "possible etag
+  mismatch" in the message (not 409), and nothing of the transaction applies; a delete with an etag of an absent key
+  inside a transaction fails the same way; keys with `:`, `#`, `/`, `%`, spaces round-trip path-encoded; bulk get
+  answers absent keys with no `data`.
+- **Limits.** A row and a table's index each travel in one sidecar request (`--max-body-size`, 4 MiB by default;
+  config data is base64, so about 3 MiB of data per config). Writes do not join the caller's database transaction.
+  Switching a table does not copy its rows: the Dapr table starts empty (a copy tool is follow-up work, as for S1).
+  Inserts and deletes of one table contend on its index, which suits these rarely-inserted tables.
+
+Remaining S7 tables (`TransparentRepositoryConfigDao`, `NodeMetaInfoDao`, `GridTopologyDao`,
+`FederatedMirrorsMetadataDao`, `TasksDao`, `WatchesDao`) follow the same pattern.
 
 ## Phases and order
 

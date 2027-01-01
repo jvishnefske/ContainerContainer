@@ -127,6 +127,12 @@ dapr:
   eventRelayPubsub: ""
   # The state store holding the relay cursors (outbox-relay-node_events, outbox-relay-storage_events).
   eventRelayStatestore: statestore
+  # KV-shaped tables to keep in the Dapr state store instead of the database, any of configs, systemStates,
+  # trustedKeys (sets artifactory.<table>.store=dapr and artifactory.dapr.state.store in JAVA_OPTIONS). The state
+  # store must support transactions. Switching a table does not copy its rows. Empty: every table on the database.
+  stateTables: []
+  # The state store component for stateTables.
+  stateStore: statestore
 
 podAnnotations: {}
 podLabels: {}
