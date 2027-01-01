@@ -17,17 +17,26 @@ def escape(text):
     return text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
 
 
+def first_line(problem):
+    """First line of a <failure>/<error>: its message, else its text, else its exception type."""
+    detail = (problem.get("message") or (problem.text or "").strip() or problem.get("type", "")).strip()
+    return detail.splitlines()[0] if detail else "(no message)"
+
+
+def problems(case):
+    """Yield (kind, element) for each <failure> and <error> of a <testcase>."""
+    for kind in ("failure", "error"):
+        for problem in case.findall(kind):
+            yield kind, problem
+
+
 def failures(report_dir):
     """Yield (test name, kind, first message line) for each failed or errored test case."""
     for report in sorted(Path(report_dir).glob("TEST-*.xml")):
-        root = ET.parse(report).getroot()
-        for case in root.iter("testcase"):
-            for kind in ("failure", "error"):
-                for problem in case.findall(kind):
-                    detail = problem.get("message") or (problem.text or "").strip() or problem.get("type", "")
-                    first_line = detail.strip().splitlines()[0] if detail.strip() else "(no message)"
-                    name = f"{case.get('classname', '?')}.{case.get('name', '?')}"
-                    yield name, kind, f"{problem.get('type', '')}: {first_line}"[:500]
+        for case in ET.parse(report).getroot().iter("testcase"):
+            name = f"{case.get('classname', '?')}.{case.get('name', '?')}"
+            for kind, problem in problems(case):
+                yield name, kind, f"{problem.get('type', '')}: {first_line(problem)}"[:500]
 
 
 def main(argv):
