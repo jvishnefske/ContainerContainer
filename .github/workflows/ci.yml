@@ -135,7 +135,7 @@ jobs:
       - name: Rebuild echo-realm and compare it with the committed fixture
         run: bash plugins/wasm-examples/echo-realm/build.sh --check
 
-  # Merge the test jobs' JaCoCo data into one XML report over every module's classes.
+  # Merge the test jobs' JaCoCo data and write one XML report per module's classes.
   coverage:
     needs: [build, test]
     runs-on: ubuntu-latest
@@ -161,20 +161,33 @@ jobs:
           read -r -a maven_args <<< "$MAVEN_ARGS"
           mvn "${maven_args[@]}" dependency:copy -Dartifact=org.jacoco:org.jacoco.cli:0.8.14:jar:nodeps \
             -DoutputDirectory='${{ runner.temp }}'
+      # One XML report per module over the merged data: JaCoCo refuses to put two different classes of one name
+      # into a single report ("Can't add different class with same name"), and two pairs of modules each compile
+      # their own class under a shared name (org.artifactory.tenant.ArtifactoryDefaultTenantContextProvider in
+      # backend/core and base/common, org.artifactory.rest.common.exception.mapper.BadCredentialsExceptionMapper in
+      # web/rest and web/rest-common).
       - name: Coverage report
         run: |
           tar -I zstd -xf classes.tar.zst
+          cli='${{ runner.temp }}/org.jacoco.cli-0.8.14-nodeps.jar'
+          mkdir -p coverage/target
           mapfile -t execs < <(find jacoco -name jacoco.exec | sort)
+          java -jar "$cli" merge "${execs[@]}" --destfile coverage/target/jacoco.exec
           mapfile -t classes < <(find . -path ./jacoco -prune -o -type d -path '*/target/classes' -prune -print | sort)
-          args=()
-          for dir in "${classes[@]}"; do args+=(--classfiles "$dir"); done
-          java -jar '${{ runner.temp }}/org.jacoco.cli-0.8.14-nodeps.jar' report "${execs[@]}" "${args[@]}" \
-            --xml coverage/target/jacoco.xml
-          test -s coverage/target/jacoco.xml
+          for dir in "${classes[@]}"; do
+            if [ -z "$(find "$dir" -name '*.class' -print -quit)" ]; then continue; fi
+            module="${dir#./}"
+            module="${module%target/classes}"
+            module="${module%/}"
+            name="${module//\//-}"
+            java -jar "$cli" report coverage/target/jacoco.exec --classfiles "$dir" \
+              --xml "coverage/target/jacoco-${name:-root}.xml"
+          done
+          ls -l coverage/target/jacoco-*.xml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage
-          path: coverage/target/jacoco.xml
+          path: coverage/target/jacoco-*.xml
           if-no-files-found: error
           retention-days: 3
 
