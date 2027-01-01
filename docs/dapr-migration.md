@@ -30,8 +30,8 @@ caches.
 |---|---|---|---|---|---|---|---|
 | S1 | Binary store (artifact content) | binary-store-core providers (`file-system`, `cache-fs`, `blob`, `retry`) chained by `binarystore.xml`; `storage/binaries` | content-addressed by SHA-1, streams of any size | output **binding** (localstorage, S3, Azure Blob, GCS) + **state store** record | **Yes, with chunking** | provider `type="dapr"` (`DaprBinaryProvider`): 1 MiB chunks under a fresh upload id, then an insert-only record `blob-<sha1>` (dedupe); reads stream chunk by chunk; existence from the state store. Registered through `META-INF/binarystore.properties`, so it chains with `cache-fs` like any stock provider | **1 (done)** |
 | S2 | Outbound events, UEM v2 | `UemV2EventDispatcher` -> `UemV2Publisher` (JFBus via `EventPublisher`, no-op in OSS) | fire-and-forget CloudEvents, topic `artifactory.mb_<entityType>` | **pub/sub** | **Yes** | `DaprUemV2Publisher`: structured CloudEvent, same topic names, partition key = subject; `artifactory.uemv2.publisher.transport=dapr` | **1 (done)** |
-| S3 | Outbound events, UEM v1 and repo CUD | `UemV1EventDispatcher`, `RepoCudJfbusEventDispatcher`, `JfbusEventingService.sendEvent`, federation JFBus producer | JFBus messages, JDBC outbox (`jfbus.use.outbox.enabled`, on by default) | **pub/sub** | Yes | a Dapr `JfbusEventingService` transport behind the same switch; the JFBus outbox stays the delivery guarantee when the outbox is on (Dapr's own outbox needs the data in a Dapr state store, not in JDBC tables) | 3 |
 | S4 | Node event log (`node_events`, `node_event_cursor`, `node_events_tmp`, `node_events_errors`) and storage events (`storage_events`) | `EventsDao`, `EventsServiceImpl`, `StorageEventsDao`, `NodeEventsCursorDao`, metadata/replication/GC consumers | ordered, replayable log written in the **same DB transaction** as the node change, consumed by cursors | pub/sub for fan-out | **Partial** | pub/sub is not a log: no replay, at-least-once, order only per partition. Keep the table as the source of truth (it is the transactional outbox) and add a relay that publishes each event to `pubsub` after commit; cursor consumers move to subscriptions only where replay is not needed | **3 (relay done)** |
+| S3 | Outbound events, UEM v1 and repo CUD | `UemV1EventDispatcher`, `RepoCudJfbusEventDispatcher`, `JfbusEventingService.sendEvent`, federation JFBus producer | JFBus messages, JDBC outbox (`jfbus.use.outbox.enabled`, on by default) | **pub/sub** | Yes | `DaprEventingFacade` behind `JfbusEventingService` (`artifactory.jfbus.transport=dapr`); the JFBus outbox stays the delivery guarantee when the outbox is on (Dapr's own outbox needs the data in a Dapr state store, not in JDBC tables). See "Phase 3: S3" | **3 (done)** |
 | S5 | Persistent queues | `queue/services/PersistentQueueImpl`, `PersistentQueueCursorServiceImpl`, reduction behaviours (`EliminateEventBehavior`, `SimilarPathDedupBehavior`, ...) | DB cursors over S4 with batch dedupe | pub/sub + **workflow** | Partial | after S4's relay: consumers as subscriptions on a durable broker (Kafka, NATS JetStream); batch dedupe runs in the consumer; retries/backoff as Dapr resiliency policies | 6 |
 | S6 | In-process async work | `workqueue/WorkQueueImpl`, `AsyncWorkQueueServiceImpl`, `NonBlockingOnWriteQueue`, `@Async` (43) | JVM executors, nothing persisted | none needed | n/a | stays in process: it is not persistence or inter-process messaging. Revisit only for HA fan-out (S12) | - |
 | S7 | KV-shaped tables | `ConfigsDao` (`configs`: name -> blob, optimistic update on `last_modified`), `SystemStatesDao`, `TrustedKeysDao`, `TransparentRepositoryConfigDao`, `NodeMetaInfoDao`, `GridTopologyDao`, `FederatedMirrorsMetadataDao`, `TasksDao`, `WatchesDao` | single-key get/put/delete, optimistic concurrency, few scans | **state store** (etag = optimistic update, transactions for multi-key, TTL) | **Yes** | a `KvStore` seam per DAO with the JDBC implementation as default and a Dapr one (`DaprClient` state calls; etag replaces `last_modified` compare-and-set). `configs` first: it holds the config descriptor, so parity is easy to test end to end | 2 |
@@ -108,6 +108,29 @@ Ordering and loss, from how the code writes and consumes the tables:
 
 Default flip (after parity): the relay changes no existing behaviour, so parity is the consumers' side; each
 cursor consumer moves to a subscription only where it needs no replay (S5).
+## Phase 3: S3, JFBus events over Dapr pub/sub
+
+- Switch: `artifactory.jfbus.transport=dapr` (default `jfbus`), with JFBus on as before
+  (`artifactory.jfbus.working.mode` not `OFF`; UEM v1 also needs `artifactory.async.event.dispatcher.enabled=true`).
+  `JfbusConfiguration` and `JfbusOutboxConfiguration` then step aside and `DaprJfbusConfiguration` provides the
+  `EventingFacade`, so `JfbusEventingService` and its callers (UEM v1, repo CUD, federation and metadata producers)
+  are unchanged. Properties `artifactory.jfbus.dapr.pubsub` (default `pubsub`), `.endpoint`, `.timeoutSeconds`;
+  Helm `dapr.jfbusPubsub`.
+- Outbox on (the default): `produceViaOutbox` writes to the same JDBC outbox table through JFrog's `OutboxOperator`, in
+  the caller's transaction. `DaprOutboxRelay` (every `artifactory.jfbus.dapr.outbox.intervalMillis`, default 1000)
+  flushes it through `DaprJfbusEventsApi`, the operator's events API with Dapr behind it. It replaces the JFBus
+  `OutboxJobScheduler`, which coordinates through job topics on the JFBus broker; the fork is single node. A failed
+  publish leaves the batch in the table for the next run: at least once, with a stable event id for dedupe.
+- Outbox off: `produce` publishes at once through the same mapping.
+- Wire format: a structured CloudEvent on topic `<namespace>.<name>` (the fully qualified JFBus topic, for example
+  `artifactory.repo_cud`), partition key = message key. The CloudEvents headers JFBus messages carry become the
+  attributes; other headers become extensions when their lowercased name is valid (`virtualFederated` ->
+  `virtualfederated`), else they are dropped. Epoch-millisecond `time` becomes RFC 3339; JSON data is inline, other
+  data is `data_base64`; zstd-compressed outbox payloads are decompressed.
+- Not yet: consuming JFBus topics over Dapr (`consume` throws `UnsupportedOperationException`; it needs a subscription
+  endpoint or a streaming subscription). The federation consumer stays on the JFBus transport.
+- Parity evidence: `DaprJfbusOutboxEndToEndTest` runs `JfbusEventingService` -> JDBC outbox on Derby -> relay -> HTTP
+  publish, including a sidecar outage; `DaprJfbusConfigurationTest` proves exactly one transport per setting.
 
 ## Phases and order
 
@@ -115,7 +138,8 @@ cursor consumer moves to a subscription only where it needs no replay (S5).
 2. **S1 parity and S7**: binary provider range reads, orphan-chunk sweep, storage info, a filestore-to-Dapr copy
    tool and a parity check on a real S3 (MinIO) + PostgreSQL state store; then `configs` (S7) on the state store
    behind a switch, then the other KV-shaped tables.
-3. **S3 + S4**: UEM v1/JFBus transport on pub/sub; node/storage event relay from the outbox tables to pub/sub.
+3. **S3 + S4**: UEM v1/JFBus transport on pub/sub (S3 done, opt-in); node/storage event relay from the outbox tables
+   to pub/sub (S4 relay done, opt-in).
 4. Flip defaults for S1/S2 once phase 2 parity evidence exists (a separate PR per seam).
 5. **S10, S11, S8 credentials**: secret store and configuration API.
 6. **S12, S5**: scheduled jobs on Dapr jobs/workflow (adds the scheduler service), persistent queues as

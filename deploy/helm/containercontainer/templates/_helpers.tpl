@@ -52,6 +52,12 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end }}
 {{- $opts = append $opts (printf "-Dartifactory.dapr.eventRelay.enabled=true -Dartifactory.dapr.eventRelay.pubsub=%s -Dartifactory.dapr.eventRelay.statestore=%s" . (required "dapr.eventRelayStatestore must name the state store for the relay cursors" $.Values.dapr.eventRelayStatestore)) }}
 {{- end }}
+{{- with .Values.dapr.jfbusPubsub }}
+{{- if not $.Values.dapr.enabled }}
+{{- fail "dapr.jfbusPubsub needs dapr.enabled=true (the events go through the Dapr sidecar)" }}
+{{- end }}
+{{- $opts = append $opts (printf "-Dartifactory.jfbus.working.mode=SHADOW -Dartifactory.async.event.dispatcher.enabled=true -Dartifactory.jfbus.transport=dapr -Dartifactory.jfbus.dapr.pubsub=%s" .) }}
+{{- end }}
 {{- with .Values.javaOptions }}
 {{- $opts = append $opts . }}
 {{- end }}

@@ -127,6 +127,11 @@ dapr:
   eventRelayPubsub: ""
   # The state store holding the relay cursors (outbox-relay-node_events, outbox-relay-storage_events).
   eventRelayStatestore: statestore
+  # Publish the JFBus events (UEM v1, repo CUD) to this pub/sub component, through the JDBC outbox (sets
+  # artifactory.jfbus.working.mode=SHADOW, artifactory.async.event.dispatcher.enabled=true,
+  # artifactory.jfbus.transport=dapr and artifactory.jfbus.dapr.pubsub in JAVA_OPTIONS; javaOptions can override
+  # them). Empty: off.
+  jfbusPubsub: ""
 
 podAnnotations: {}
 podLabels: {}

@@ -30,11 +30,15 @@ import static java.util.Objects.requireNonNull;
 import static org.artifactory.common.home.ArtifactoryHome.ARTIFACTORY_SERVICE_NAME;
 
 /**
+ * The JFBus broker transport: active when JFBus is on and {@code artifactory.jfbus.transport} is not {@code dapr}
+ * (then {@code DaprJfbusConfiguration} in backend/core provides the {@link EventingFacade} instead).
+ *
  * @author IgorG
  */
 @Slf4j
 @Configuration
-@ConditionalOnExpression("'${artifactory.jfbus.working.mode:OFF}' != 'OFF'")
+@ConditionalOnExpression("'${artifactory.jfbus.working.mode:OFF}' != 'OFF'"
+        + " and '${artifactory.jfbus.transport:jfbus}' != 'dapr'")
 public class JfbusConfiguration {
     public static final String JFBUS_SERVICE_NAME = "jfbus";
     private static final String JFBUS_SERVICE_PATH = "/" + JFBUS_SERVICE_NAME + "/";
