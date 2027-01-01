@@ -29,7 +29,7 @@ app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end }}
 
-{{/* JAVA_OPTIONS: the external admin groups as a system property, then the user's options. */}}
+{{/* JAVA_OPTIONS: the external admin groups as a system property, UEM v2 over Dapr, then the user's options. */}}
 {{- define "containercontainer.javaOptions" -}}
 {{- $opts := list }}
 {{- with .Values.security.externalAdminGroups }}
@@ -39,6 +39,12 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end }}
 {{- end }}
 {{- $opts = append $opts (printf "-Dartifactory.security.externalAdminGroups=%s" (join "," .)) }}
+{{- end }}
+{{- with .Values.dapr.eventsPubsub }}
+{{- if not $.Values.dapr.enabled }}
+{{- fail "dapr.eventsPubsub needs dapr.enabled=true (the events go through the Dapr sidecar)" }}
+{{- end }}
+{{- $opts = append $opts (printf "-Dartifactory.uemv2.publisher.enabled=true -Dartifactory.uemv2.publisher.transport=dapr -Dartifactory.uemv2.dapr.pubsub=%s" .) }}
 {{- end }}
 {{- with .Values.javaOptions }}
 {{- $opts = append $opts . }}

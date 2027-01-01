@@ -106,6 +106,23 @@ resources:
     ephemeral-storage: 2Gi
 
 terminationGracePeriodSeconds: 120
+
+# Dapr sidecar (docs/dapr-migration.md). Needs the Dapr control plane in the cluster and the components (see
+# components/kubernetes) in the release's namespace. Off by default: nothing Dapr-related is rendered. The server
+# only calls the sidecar (no subscriptions), so no app port is declared.
+dapr:
+  enabled: false
+  # Empty: the release's full name.
+  appId: ""
+  # daprd's request body limit; the dapr binary provider writes 1 MiB chunks, which fit the default.
+  maxBodySize: 4Mi
+  logLevel: info
+  # Optional Dapr Configuration resource (tracing, access control). Empty: the cluster default.
+  config: ""
+  # Publish UEM v2 events to this pub/sub component (sets artifactory.uemv2.publisher.enabled=true,
+  # artifactory.uemv2.publisher.transport=dapr and artifactory.uemv2.dapr.pubsub in JAVA_OPTIONS). Empty: off.
+  eventsPubsub: ""
+
 podAnnotations: {}
 podLabels: {}
 nodeSelector: {}

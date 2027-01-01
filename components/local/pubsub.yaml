@@ -1,0 +1,9 @@
+# UEM v2 events (artifactory.uemv2.publisher.transport=dapr). In-process: subscribers are apps of the same sidecar.
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: pubsub
+spec:
+  type: pubsub.in-memory
+  version: v1
+  metadata: []

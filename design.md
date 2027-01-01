@@ -1183,6 +1183,46 @@ Out of scope for embedded access: high availability and more than one node (EA6)
 from stock Access data (EA17); mTLS; reference tokens; projects other than `default`; federation; vaults; SAML and
 OAuth behaviour (EA14, EA15); the Auth0 password grant; and a separate Access-compatible network service.
 
+## Dapr building blocks
+
+Persistence and messaging move onto Dapr components one seam at a time, each opt-in by configuration with the
+stock path as the default until parity is shown. `docs/dapr-migration.md` holds the inventory of every seam, the
+fit of each to a Dapr building block and the phases; spike 001 (`spikes/001-dapr-building-blocks`) the measured
+daprd 1.19.3 behaviour the design relies on. The fork talks to the sidecar over its HTTP API
+(`storage/dapr`, jar `containercontainer-dapr`, added by the overlay): no Dapr SDK, no new runtime dependency.
+
+- [x] D1. One client interface for the building blocks the fork uses (`DaprClient`): a sidecar client over Dapr's
+      HTTP API (`HttpDaprClient`: state with etags and insert-only first-write, etag-checked delete, output bindings
+      with base64 data, pub/sub with metadata, health, `dapr-api-token`, the SDKs' endpoint environment) and an
+      in-process fake with the same semantics (`InMemoryDaprClient`).
+      Evidence: `HttpDaprClientTest` (15, against `FakeDaprdServer` over HTTP), `InMemoryDaprClientTest` (8);
+      real daprd: `DaprdIT#stateSemanticsMatchTheFake`, `#bindingBytesRoundTripAndLandRawOnDisk`,
+      `#aRequestOverTheDefaultBodyLimitIsRefused`, `#theSidecarIsHealthy`.
+- [x] D2. Binary store on Dapr: `binarystore.xml` `type="dapr"` selects `DaprBinaryProvider` (registered through
+      `META-INF/binarystore.properties`, found by binary-store-core's own class scanner): content as 1 MiB chunks in
+      an output binding, an insert-only record per SHA-1 in a state store, dedupe of a second upload, streaming
+      reads, delete, cleanup of partial uploads on any failure, every request under the sidecar's 4 MiB limit.
+      The stock chains stay the default.
+      Evidence: `DaprBinaryProviderTest` (21, built by `BinaryProviderFactory`); real daprd:
+      `DaprBinaryProviderIT#aTenMebibyteBinaryRoundTripsInChunksDedupesAndDeletes`,
+      `#anEmptyBinaryIsStoredWithoutChunks`.
+- [x] D3. Events go to a Dapr pub/sub component as structured CloudEvents 1.0 (`DaprEventPublisher`), with the
+      partition key as publish metadata, and reach a subscriber unchanged.
+      Evidence: `DaprEventPublisherTest` (4); real daprd: `DaprdIT#aPublishedCloudEventReachesTheSubscriberUnchanged`.
+- [x] D4. UEM v2 over Dapr: `artifactory.uemv2.publisher.transport=dapr` (with `artifactory.uemv2.publisher.enabled`)
+      wires `DaprUemV2Publisher`, which publishes each event on `artifactory.mb_<entityType>` (the JFBus topic
+      names) and never throws to the caller; JFBus stays the default transport and exactly one `UemV2Publisher`
+      exists in every combination.
+      Evidence: `DaprUemV2PublisherTest` (4, including `#theUemV2DispatcherPublishesARepositoryEventThroughDapr`),
+      `DaprUemV2PublisherConfigurationTest`, `DaprUemV2PublisherTransportOffTest`,
+      `DaprUemV2PublisherDefaultTransportTest`, `UemV2PublisherConfigurationTest` (unchanged, passes).
+- [x] D5. Deployment: `components/local` (sqlite, localstorage, in-memory pub/sub; the set the `*IT` tests run) and
+      `components/kubernetes` (PostgreSQL, S3, Kafka examples, credentials from Secrets); the Helm chart adds the
+      Dapr sidecar annotations only with `dapr.enabled` and UEM v2 over Dapr with `dapr.eventsPubsub`.
+      Evidence: `checks.helm-chart` (default render has no Dapr, the Dapr render has the annotations and the
+      system properties, `dapr.eventsPubsub` without `dapr.enabled` fails); CI job `dapr` runs D1 to D3 against
+      daprd 1.19.3 (sha256-pinned) and enforces the module's line coverage floor.
+
 ## Out of scope for the first iteration
 
 - Remote and virtual repositories of plugin types (the `HttpRepoFactory` hook

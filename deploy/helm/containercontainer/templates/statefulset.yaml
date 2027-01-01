@@ -24,9 +24,20 @@ spec:
         {{- with .Values.podLabels }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
-      {{- with .Values.podAnnotations }}
+      {{- if or .Values.podAnnotations .Values.dapr.enabled }}
       annotations:
+        {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- if .Values.dapr.enabled }}
+        dapr.io/enabled: "true"
+        dapr.io/app-id: {{ .Values.dapr.appId | default (include "containercontainer.fullname" .) | quote }}
+        dapr.io/max-body-size: {{ .Values.dapr.maxBodySize | quote }}
+        dapr.io/log-level: {{ .Values.dapr.logLevel | quote }}
+        {{- with .Values.dapr.config }}
+        dapr.io/config: {{ . | quote }}
+        {{- end }}
+        {{- end }}
       {{- end }}
     spec:
       {{- with .Values.imagePullSecrets }}

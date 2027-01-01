@@ -36,6 +36,7 @@
         <module>db</module>
         <module>config</module>
         <module>binaries</module>
+        <module>dapr</module>
     </modules>
 
 </project>

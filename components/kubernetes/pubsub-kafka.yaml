@@ -1,0 +1,15 @@
+# Example: UEM v2 events on Kafka. One topic per entity type: artifactory.mb_<entityType>.
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: pubsub
+spec:
+  type: pubsub.kafka
+  version: v1
+  metadata:
+    - name: brokers
+      value: "kafka.kafka.svc:9092"
+    - name: authType
+      value: "none"
+    - name: consumerGroup
+      value: "containercontainer"
