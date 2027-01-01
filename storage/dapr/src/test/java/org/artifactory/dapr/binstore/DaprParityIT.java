@@ -69,7 +69,7 @@ class DaprParityIT {
     @BeforeAll
     static void start() throws Exception {
         services = ParityServices.start();
-        daprd = Daprd.start("parity", services.replacements(), 0);
+        daprd = Daprd.start("parity", services.replacements(), 0, null);
         filestore = Files.createTempDirectory("parity-filestore");
         // the factory applies no defaults (binarystore.xml parsing does): give the stock provider its two paths
         fileSystem = build("file-system", Map.of("binariesDir", filestore.toString(), "tempDir", "_pre"));

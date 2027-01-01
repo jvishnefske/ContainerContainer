@@ -104,7 +104,8 @@ class InMemoryDaprClientTest {
         String etag = dapr.getState("s", "k").orElseThrow().etag();
         dapr.saveState("s", "k", "2", etag, null);
         assertThat(dapr.getState("s", "k").orElseThrow().valueJson()).isEqualTo("2");
-        assertThatThrownBy(() -> dapr.saveState("s", "k", "3", etag, null)).isInstanceOf(DaprEtagMismatchException.class);
+        assertThatThrownBy(() -> dapr.saveState("s", "k", "3", etag, null))
+                .isInstanceOf(DaprEtagMismatchException.class);
         assertThatThrownBy(() -> dapr.saveState("s", "absent", "3", etag, null))
                 .isInstanceOf(DaprEtagMismatchException.class);
     }

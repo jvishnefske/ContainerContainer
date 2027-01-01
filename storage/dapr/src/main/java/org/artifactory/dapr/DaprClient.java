@@ -70,7 +70,10 @@ public interface DaprClient {
      * @param dataJson the request data as JSON, or null for none
      * @return the raw response body (empty when the operation returns none)
      */
-    byte[] invokeBindingJson(String binding, String operation, String dataJson, Map<String, String> metadata);
+    default byte[] invokeBindingJson(String binding, String operation, String dataJson,
+                                     Map<String, String> metadata) {
+        throw new UnsupportedOperationException("this client has no JSON binding operations (" + operation + ")");
+    }
 
     /**
      * Publishes one message. {@code contentType} {@code application/cloudevents+json} sends a CloudEvent as is;
