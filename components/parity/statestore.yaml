@@ -1,0 +1,12 @@
+# Parity run (storage/dapr DaprParityIT): the binary provider's records in a real PostgreSQL. The test starts a
+# throwaway PostgreSQL on loopback and replaces @PG_PORT@; trust authentication, nothing leaves the host.
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: statestore
+spec:
+  type: state.postgresql
+  version: v2
+  metadata:
+    - name: connectionString
+      value: "host=127.0.0.1 port=@PG_PORT@ user=postgres dbname=postgres sslmode=disable"

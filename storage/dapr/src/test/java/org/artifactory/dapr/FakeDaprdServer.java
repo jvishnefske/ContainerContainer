@@ -103,9 +103,17 @@ public final class FakeDaprdServer implements AutoCloseable {
                 Map<String, String> metadata = new HashMap<>();
                 request.path("metadata").fields()
                         .forEachRemaining(f -> metadata.put(f.getKey(), f.getValue().asText()));
-                byte[] data = request.hasNonNull("data") ? Base64.getDecoder().decode(request.get("data").asText())
-                        : null;
-                byte[] out = backend.invokeBinding(dec(parts[1]), request.path("operation").asText(), data, metadata);
+                String operation = request.path("operation").asText();
+                byte[] out;
+                if (request.path("data").isObject() || "list".equals(operation)) {
+                    JsonNode data = request.get("data");
+                    out = backend.invokeBindingJson(dec(parts[1]), operation,
+                            data == null || data.isNull() ? null : mapper.writeValueAsString(data), metadata);
+                } else {
+                    byte[] data = request.hasNonNull("data")
+                            ? Base64.getDecoder().decode(request.get("data").asText()) : null;
+                    out = backend.invokeBinding(dec(parts[1]), operation, data, metadata);
+                }
                 respond(exchange, out.length == 0 ? 204 : 200, out, "application/json");
             }
             case "publish" -> {

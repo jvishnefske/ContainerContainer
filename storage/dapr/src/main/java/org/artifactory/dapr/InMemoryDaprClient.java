@@ -1,13 +1,19 @@
 package org.artifactory.dapr;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -32,6 +38,8 @@ public final class InMemoryDaprClient implements DaprClient {
     private final Map<String, DaprJob> jobs = new ConcurrentHashMap<>();
     private volatile boolean healthy = true;
     private volatile Clock clock = Clock.systemUTC();
+    private volatile boolean insertConflictAsError;
+    private final ObjectMapper mapper = new ObjectMapper();
 
     /** A message published through {@link #publish}. */
     public record Message(String pubsub, String topic, byte[] body, String contentType, Map<String, String> metadata) {
@@ -65,6 +73,10 @@ public final class InMemoryDaprClient implements DaprClient {
     public synchronized void insertState(String store, String key, String valueJson) {
         expire(store, key);
         StateEntry previous = store(store).putIfAbsent(key, new StateEntry(key, valueJson, newEtag()));
+        if (previous != null && insertConflictAsError) {
+            throw new DaprException("failed saving state in state store " + store + ": no item was updated", 500,
+                    "ERR_STATE_SAVE");
+        }
         if (previous != null) {
             throw new DaprEtagMismatchException("possible etag mismatch: " + key + " exists", "ERR_STATE_SAVE");
         }
@@ -118,7 +130,7 @@ public final class InMemoryDaprClient implements DaprClient {
                 return object.clone();
             }
             case "delete" -> {
-                if (objects.remove(requireName(binding, name)) == null) {
+                if (objects.remove(requireName(binding, name)) == null && isLocalStorage()) {
                     throw new DaprException("error invoking output binding " + binding + ": no such file: " + name,
                             500, "ERR_INVOKE_OUTPUT_BINDING");
                 }
@@ -127,6 +139,51 @@ public final class InMemoryDaprClient implements DaprClient {
             default -> throw new DaprException("binding " + binding + " does not support operation " + operation,
                     400, "ERR_INVOKE_OUTPUT_BINDING");
         }
+    }
+
+    /**
+     * Only {@code list}, answered the way daprd 1.19.3 does: bindings.localstorage ({@code fileName} objects) ignores
+     * the request and returns every object as an absolute path under its root ({@code /in-memory/<binding>/});
+     * object stores ({@code key} objects, bindings.aws.s3) take {@code prefix}, {@code maxResults} (1000) and
+     * {@code marker} and answer a ListObjects document ({@code Contents[].Key}, {@code Size}, {@code IsTruncated};
+     * {@code NextMarker} stays null, as AWS leaves it without a delimiter).
+     */
+    @Override
+    public byte[] invokeBindingJson(String binding, String operation, String dataJson, Map<String, String> metadata) {
+        if (!"list".equals(operation)) {
+            throw new DaprException("binding " + binding + " does not support JSON operation " + operation, 400,
+                    "ERR_INVOKE_OUTPUT_BINDING");
+        }
+        Map<String, byte[]> objects = bindings.getOrDefault(binding, Map.of());
+        List<String> names = new ArrayList<>(new TreeMap<>(objects).keySet());
+        if (isLocalStorage()) {
+            return json(names.stream().map(n -> "/in-memory/" + binding + "/" + n).toList());
+        }
+        JsonNode request = readJson(dataJson == null ? "{}" : dataJson);
+        String prefix = request.path("prefix").asText("");
+        String marker = request.path("marker").asText("");
+        int max = request.path("maxResults").asInt(1000);
+        List<String> matching = names.stream().filter(n -> n.startsWith(prefix) && n.compareTo(marker) > 0).toList();
+        List<Map<String, Object>> contents = new ArrayList<>();
+        for (String name : matching.subList(0, Math.min(max, matching.size()))) {
+            Map<String, Object> object = new LinkedHashMap<>();
+            object.put("Key", name);
+            object.put("Size", objects.get(name).length);
+            contents.add(object);
+        }
+        Map<String, Object> page = new LinkedHashMap<>();
+        page.put("Contents", contents);
+        page.put("IsTruncated", matching.size() > max);
+        page.put("NextMarker", null);
+        return json(page);
+    }
+
+    /**
+     * Makes an insert-only write of an existing key fail the way state.postgresql (v2) does in daprd 1.19.3: HTTP 500
+     * {@code ERR_STATE_SAVE} "no item was updated", not the 409 etag mismatch state.sqlite answers.
+     */
+    public void setInsertConflictAsError(boolean insertConflictAsError) {
+        this.insertConflictAsError = insertConflictAsError;
     }
 
     @Override
@@ -218,6 +275,27 @@ public final class InMemoryDaprClient implements DaprClient {
                     "ERR_INVOKE_OUTPUT_BINDING");
         }
         return name;
+    }
+
+    private boolean isLocalStorage() {
+        return "fileName".equals(bindingKeyMetadata);
+    }
+
+    private byte[] json(Object value) {
+        try {
+            return mapper.writeValueAsBytes(value);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Cannot serialise " + value, e);
+        }
+    }
+
+    private JsonNode readJson(String json) {
+        try {
+            return mapper.readTree(json);
+        } catch (JsonProcessingException e) {
+            throw new DaprException("binding request data is not JSON: " + e.getOriginalMessage(), 400,
+                    "ERR_MALFORMED_REQUEST");
+        }
     }
 
     private static String newEtag() {

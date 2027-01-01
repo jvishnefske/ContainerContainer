@@ -134,6 +134,20 @@ public final class HttpDaprClient implements DaprClient {
         if (data != null) {
             body.put("data", Base64.getEncoder().encodeToString(data));
         }
+        return binding(binding, body, metadata);
+    }
+
+    @Override
+    public byte[] invokeBindingJson(String binding, String operation, String dataJson, Map<String, String> metadata) {
+        ObjectNode body = mapper.createObjectNode();
+        body.put("operation", operation);
+        if (dataJson != null) {
+            body.set("data", parse(dataJson));
+        }
+        return binding(binding, body, metadata);
+    }
+
+    private byte[] binding(String binding, ObjectNode body, Map<String, String> metadata) {
         ObjectNode meta = body.putObject("metadata");
         metadata.forEach(meta::put);
         return send(request("/v1.0/bindings/" + seg(binding)).header("Content-Type", JSON)

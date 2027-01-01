@@ -28,7 +28,7 @@ caches.
 
 | # | Seam | Where | Shape today | Dapr block | Fit | Design | Phase |
 |---|---|---|---|---|---|---|---|
-| S1 | Binary store (artifact content) | binary-store-core providers (`file-system`, `cache-fs`, `blob`, `retry`) chained by `binarystore.xml`; `storage/binaries` | content-addressed by SHA-1, streams of any size | output **binding** (localstorage, S3, Azure Blob, GCS) + **state store** record | **Yes, with chunking** | provider `type="dapr"` (`DaprBinaryProvider`): 1 MiB chunks under a fresh upload id, then an insert-only record `blob-<sha1>` (dedupe); reads stream chunk by chunk; existence from the state store. Registered through `META-INF/binarystore.properties`, so it chains with `cache-fs` like any stock provider | **1 (done)** |
+| S1 | Binary store (artifact content) | binary-store-core providers (`file-system`, `cache-fs`, `blob`, `retry`) chained by `binarystore.xml`; `storage/binaries` | content-addressed by SHA-1, streams of any size | output **binding** (localstorage, S3, Azure Blob, GCS) + **state store** record | **Yes, with chunking** | provider `type="dapr"` (`DaprBinaryProvider`): 1 MiB chunks under a fresh upload id, then an insert-only record `blob-<sha1>` (dedupe); reads stream chunk by chunk; existence from the state store. Registered through `META-INF/binarystore.properties`, so it chains with `cache-fs` like any stock provider. Phase 2: range reads, orphan sweep, storage info, filestore copy tool, parity run on S3 + PostgreSQL | **1, 2 (done)** |
 | S2 | Outbound events, UEM v2 | `UemV2EventDispatcher` -> `UemV2Publisher` (JFBus via `EventPublisher`, no-op in OSS) | fire-and-forget CloudEvents, topic `artifactory.mb_<entityType>` | **pub/sub** | **Yes** | `DaprUemV2Publisher`: structured CloudEvent, same topic names, partition key = subject; `artifactory.uemv2.publisher.transport=dapr` | **1 (done)** |
 | S3 | Outbound events, UEM v1 and repo CUD | `UemV1EventDispatcher`, `RepoCudJfbusEventDispatcher`, `JfbusEventingService.sendEvent`, federation JFBus producer | JFBus messages, JDBC outbox (`jfbus.use.outbox.enabled`, on by default) | **pub/sub** | Yes | a Dapr `JfbusEventingService` transport behind the same switch; the JFBus outbox stays the delivery guarantee when the outbox is on (Dapr's own outbox needs the data in a Dapr state store, not in JDBC tables) | 3 |
 | S4 | Node event log (`node_events`, `node_event_cursor`, `node_events_tmp`, `node_events_errors`) and storage events (`storage_events`) | `EventsDao`, `EventsServiceImpl`, `StorageEventsDao`, `NodeEventsCursorDao`, metadata/replication/GC consumers | ordered, replayable log written in the **same DB transaction** as the node change, consumed by cursors | pub/sub for fan-out | **Partial** | pub/sub is not a log: no replay, at-least-once, order only per partition. Keep the table as the source of truth (it is the transactional outbox) and add a relay that publishes each event to `pubsub` after commit; cursor consumers move to subscriptions only where replay is not needed | **3 (relay done)** |
@@ -153,6 +153,42 @@ Not moved, deliberately: the other 84 Quartz job classes (they stay on Quartz un
 are short, per-node housekeeping that gains nothing from a cluster-wide durable schedule); GC internals are not split
 into finer workflow steps (the run is one idempotent step today; finer checkpoints need GC itself to expose
 resumable stages).
+## Phase 2, S1 parity (binary provider)
+
+The storage logic moved into `DaprBlobStore` (no binary-store-core dependency), which `DaprBinaryProvider` and the
+operator tool `DaprBinstoreTool` share. Still opt-in: `type="dapr"` in binarystore.xml; the stock chains stay the
+default until the default flips in its own PR.
+
+- **Range reads.** `skip` moves over whole chunks without fetching them, so Artifactory's own range handling
+  (skip, then limit) fetches only the chunks it sends. With `artifactory.cloud.binary.store.range.support.enabled`
+  a single `Range: bytes=a-b` (no `If-Range`, no multi-range) gets a `RangeAwareInputStream` that starts at the
+  chunk holding byte `a`, as the stock cloud providers do.
+- **Orphan sweep.** Each upload writes `upload-<id>` (start time) before its first chunk and the SHA-1 before the
+  record insert. `DaprBinstoreTool sweep [--grace-hours 24] [--dry-run]` lists the binding (S3 `list` with
+  paging, or localstorage's full listing), groups chunks by upload id, and deletes the chunks of uploads that no
+  record points at and that are older than the grace period. Chunks without an upload record (phase 1 data,
+  another prefix) are counted as unowned and never deleted. Run it from a CronJob next to the sidecar.
+- **Storage info.** A `usage` record (bytes, binaries) is updated with etag compare-and-set on every add and
+  delete; `getStorageInfo` reports it against `maxSizeBytes` (unbounded by default). `trackUsage=false` turns it
+  off (unbounded info, one state write less per upload).
+- **Filestore to Dapr.** `DaprBinstoreTool copy --filestore <dir>` copies a `file-system` provider's
+  `<xx>/<sha1>` files into Dapr (parallel, resumable: binaries already stored are skipped; files whose content
+  does not hash to their name are reported, not copied); `verify --filestore <dir> [--content]` is the parity
+  check (every binary present, same length, and with `--content` the same SHA-1 when read back).
+  `java -cp 'WEB-INF/lib/*' org.artifactory.dapr.binstore.DaprBinstoreTool ...` runs it with the WAR's jars.
+- **Found by the parity run:** state.postgresql answers an insert-only write of an existing key with HTTP 500
+  `ERR_STATE_SAVE` "no item was updated", not the 409 state.sqlite answers. Phase 1 would have failed every
+  duplicate upload on PostgreSQL; a failed insert now re-reads the record and treats an existing one as the
+  duplicate (or as its own write after a timeout).
+
+Parity evidence (`storage/dapr` `DaprParityIT`, CI job `dapr`): daprd 1.19.3 with `components/parity`
+(`state.postgresql` v2 on PostgreSQL 17, `bindings.aws.s3` on MinIO, both throwaway loopback processes from the
+flake's nixpkgs) against the stock `file-system` provider: the same seven binaries (0 B to 5 MiB + 17) give equal
+SHA-1/SHA-256/MD5/length, existence and content; five ranged reads equal the same bytes of the full content;
+duplicate upload and delete behave the same and leave no objects behind; the stock filestore copied with the tool
+verifies byte for byte; the sweep removes a planted orphan through the real (paged) S3 listing and leaves every
+live binary readable. MinIO is abandoned upstream and marked insecure in nixpkgs; the component is plain S3, so
+the same run applies to any S3 API.
 
 ## Phases and order
 

@@ -91,6 +91,40 @@ class DaprBinaryProviderIT {
         assertThat(provider.isAccessible(Map.of())).isTrue();
     }
 
+    @Test
+    void rangedReadsUsageAndTheSweepWorkOnLocalstorage() throws Exception {
+        byte[] content = new byte[3 * 1024 * 1024 + 11];
+        new Random(3).nextBytes(content);
+        long usedBefore = provider.getStorageInfo().getUsedSpace();
+        String sha1 = provider.addStream(new TestBinaryStream(content)).getSha1();
+        assertThat(provider.getStorageInfo().getUsedSpace()).isEqualTo(usedBefore + content.length);
+        try (InputStream in = provider.store().open(provider.store().manifest(sha1).orElseThrow(), 2 * 1024 * 1024
+                - 3, 7)) {
+            assertThat(in.readAllBytes()).isEqualTo(java.util.Arrays.copyOfRange(content, 2 * 1024 * 1024 - 3,
+                    2 * 1024 * 1024 + 4));
+        }
+
+        // an orphan: chunks and an upload record from long ago, no binary record
+        String crashed = "0badc0de-0000-4000-8000-000000000002";
+        org.artifactory.dapr.HttpDaprClient client = new org.artifactory.dapr.HttpDaprClient(daprd.endpoint(), null,
+                java.time.Duration.ofSeconds(10));
+        client.saveState("statestore", "upload-" + crashed, "{\"v\":1,\"started\":0}");
+        client.invokeBinding("blobs", "create", new byte[] {9}, Map.of("fileName", crashed + ".0"));
+        long files = blobFiles();
+
+        DaprBlobStore.SweepReport report = provider.store().sweep(java.time.Duration.ofHours(1), false);
+
+        assertThat(report.orphaned()).isEqualTo(1);
+        assertThat(report.chunksDeleted()).isEqualTo(1);
+        assertThat(report.live()).isGreaterThanOrEqualTo(1);
+        assertThat(blobFiles()).isEqualTo(files - 1);
+        try (InputStream in = provider.getStream(new BinaryElementRequestImpl(sha1))) {
+            assertThat(in.readAllBytes()).isEqualTo(content);
+        }
+        provider.delete(new BinaryElementRequestImpl(sha1));
+        assertThat(provider.getStorageInfo().getUsedSpace()).isEqualTo(usedBefore);
+    }
+
     private static long blobFiles() throws Exception {
         try (Stream<java.nio.file.Path> files = Files.list(daprd.blobsDir())) {
             return files.count();

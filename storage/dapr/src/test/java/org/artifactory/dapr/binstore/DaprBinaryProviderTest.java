@@ -1,19 +1,20 @@
 package org.artifactory.dapr.binstore;
 
 import org.artifactory.dapr.DaprClient;
-import org.artifactory.dapr.DaprException;
-import org.artifactory.dapr.DaprJob;
 import org.artifactory.dapr.FakeDaprdServer;
 import org.artifactory.dapr.InMemoryDaprClient;
-import org.artifactory.dapr.StateEntry;
 import org.jfrog.storage.binstore.common.BinaryElementImpl;
 import org.jfrog.storage.binstore.common.BinaryElementRequestImpl;
 import org.jfrog.storage.binstore.config.model.Param;
 import org.jfrog.storage.binstore.config.model.ProviderMetaData;
 import org.jfrog.storage.binstore.exceptions.BinaryNotFoundException;
 import org.jfrog.storage.binstore.exceptions.BinaryStorageException;
+import org.jfrog.storage.binstore.ifc.BinaryStoreContext;
+import org.jfrog.storage.binstore.ifc.SkippableInputStream;
 import org.jfrog.storage.binstore.ifc.model.BinaryElement;
+import org.jfrog.storage.binstore.ifc.model.BinaryElementHeaders;
 import org.jfrog.storage.binstore.ifc.model.BinaryElementState;
+import org.jfrog.storage.binstore.ifc.model.StorageInfo;
 import org.jfrog.storage.binstore.metrics.StorageMetricRegistry;
 import org.jfrog.storage.binstore.metrics.StorageMetricRegistryFactory;
 import org.jfrog.storage.binstore.providers.base.BinaryProviderBase;
@@ -21,21 +22,22 @@ import org.jfrog.storage.binstore.providers.base.BinaryProviderCallback;
 import org.jfrog.storage.binstore.providers.builder.BinaryProviderFactory;
 import org.jfrog.storage.binstore.providers.tools.BinaryProviderClassScanner;
 import org.jfrog.storage.binstore.tenants.StorageTenantProperties;
+import org.jfrog.storage.config.BinaryStoreConfigService;
+import org.jfrog.storage.config.BinaryStoreConstValues;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.time.Duration;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Random;
-import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -54,6 +56,7 @@ class DaprBinaryProviderTest {
 
     private InMemoryDaprClient backend;
     private FakeDaprdServer daprd;
+    private boolean rangeSupport;
 
     @BeforeEach
     void start() throws IOException {
@@ -92,7 +95,8 @@ class DaprBinaryProviderTest {
             assertThat(in.readAllBytes()).isEqualTo(content);
         }
         assertThat(backend.bindingObjects("blobs")).hasSize((size + CHUNK - 1) / CHUNK);
-        assertThat(backend.stateKeys("statestore")).containsExactly("blob-" + sha1);
+        assertThat(backend.stateKeys("statestore")).contains("blob-" + sha1, "usage")
+                .anyMatch(k -> k.startsWith("upload-")).hasSize(3);
     }
 
     @Test
@@ -109,8 +113,10 @@ class DaprBinaryProviderTest {
         assertThat(daprd.requests()).allSatisfy(r -> assertThat(r.body().length).isLessThan(FakeDaprdServer.MAX_BODY));
     }
 
-    @Test
-    void aSecondUploadOfTheSameContentKeepsTheFirstAndDropsItsOwnChunks() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aSecondUploadOfTheSameContentKeepsTheFirstAndDropsItsOwnChunks(boolean postgresql) throws Exception {
+        backend.setInsertConflictAsError(postgresql);
         DaprBinaryProvider provider = provider(Map.of("chunkSize", Integer.toString(CHUNK)));
         byte[] content = random(2 * CHUNK);
         provider.addStream(new TestBinaryStream(content));
@@ -120,9 +126,12 @@ class DaprBinaryProviderTest {
         BinaryElement again = provider.addStream(new TestBinaryStream(content));
 
         assertThat(again.getSha1()).isEqualTo(TestBinaryStream.sha1Of(content));
+        assertThat(again.getLength()).isEqualTo(2 * CHUNK);
         assertThat(backend.getState("statestore", "blob-" + again.getSha1()).orElseThrow().valueJson())
                 .isEqualTo(record);
         assertThat(backend.bindingObjects("blobs")).hasSize(2);
+        assertThat(backend.stateKeys("statestore")).filteredOn(k -> k.startsWith("upload-")).hasSize(1);
+        assertThat(provider.store().usage()).isEqualTo(new DaprBlobStore.Usage(2 * CHUNK, 1));
     }
 
     @Test
@@ -133,10 +142,11 @@ class DaprBinaryProviderTest {
 
         assertThat(provider.delete(request(sha1))).isTrue();
 
-        assertThat(backend.stateKeys("statestore")).isEmpty();
+        assertThat(backend.stateKeys("statestore")).containsExactly("usage");
         assertThat(backend.bindingObjects("blobs")).isEmpty();
         assertThat(provider.exists(request(sha1)).exists()).isFalse();
         assertThat(provider.delete(request(sha1))).isTrue();
+        assertThat(provider.store().usage()).isEqualTo(new DaprBlobStore.Usage(0, 0));
     }
 
     @Test
@@ -165,7 +175,7 @@ class DaprBinaryProviderTest {
 
             String sha1 = provider.addStream(new TestBinaryStream(content)).getSha1();
 
-            assertThat(s3.stateKeys("meta")).containsExactly("cc/blob-" + sha1);
+            assertThat(s3.stateKeys("meta")).contains("cc/blob-" + sha1, "cc/usage").allMatch(k -> k.startsWith("cc/"));
             assertThat(s3.bindingObjects("s3")).singleElement().asString().startsWith("cc/").endsWith(".0");
             String create = s3daprd.requests().stream().filter(r -> r.path().equals("/v1.0/bindings/s3"))
                     .findFirst().orElseThrow().bodyAsString();
@@ -185,12 +195,15 @@ class DaprBinaryProviderTest {
         assertThatThrownBy(() -> provider(Map.of("createMetadata", "novalue")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("is not key=value");
+        assertThatThrownBy(() -> provider(Map.of("maxSizeBytes", "-1")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("maxSizeBytes must not be negative");
         assertThat(DaprBinaryProvider.parseMetadata(" ")).isEmpty();
     }
 
     @Test
     void aFailedChunkWriteRemovesTheChunksAlreadyWrittenAndRecordsNothing() {
-        Faulty faulty = new Faulty(backend);
+        FaultyDaprClient faulty = new FaultyDaprClient(backend);
         faulty.failCreateNumber = 3;
         DaprBinaryProvider provider = injected(faulty, Map.of("chunkSize", Integer.toString(CHUNK)));
 
@@ -220,11 +233,12 @@ class DaprBinaryProviderTest {
         assertThatThrownBy(() -> provider.addStream(new TestBinaryStream(broken)))
                 .isInstanceOf(IOException.class).hasMessage("client went away");
         assertThat(backend.bindingObjects("blobs")).isEmpty();
+        assertThat(backend.stateKeys("statestore")).isEmpty();
     }
 
     @Test
     void aStateStoreFailureWhileRecordingRemovesTheChunks() {
-        Faulty faulty = new Faulty(backend);
+        FaultyDaprClient faulty = new FaultyDaprClient(backend);
         faulty.failInsert = true;
         DaprBinaryProvider provider = injected(faulty, Map.of("chunkSize", Integer.toString(CHUNK)));
 
@@ -232,6 +246,7 @@ class DaprBinaryProviderTest {
                 .isInstanceOf(BinaryStorageException.class)
                 .hasMessageContaining("state store 'statestore'");
         assertThat(backend.bindingObjects("blobs")).isEmpty();
+        assertThat(backend.stateKeys("statestore")).isEmpty();
     }
 
     @Test
@@ -284,33 +299,159 @@ class DaprBinaryProviderTest {
         assertThatThrownBy(() -> provider.getStream(request("a".repeat(40))))
                 .isInstanceOf(BinaryStorageException.class).hasMessageContaining("Corrupt");
 
-        Faulty faulty = new Faulty(backend);
+        FaultyDaprClient faulty = new FaultyDaprClient(backend);
         faulty.failGet = true;
         DaprBinaryProvider down = injected(faulty, Map.of());
         assertThatThrownBy(() -> down.exists(request("b".repeat(40))))
+                .isInstanceOf(BinaryStorageException.class).hasMessageContaining("Could not read the record");
+        assertThatThrownBy(() -> down.delete(request("b".repeat(40))))
                 .isInstanceOf(BinaryStorageException.class).hasMessageContaining("Could not read the record");
     }
 
     @Test
     void aRecordChangedDuringDeleteIsLeftInPlace() throws Exception {
-        Faulty faulty = new Faulty(backend);
+        FaultyDaprClient faulty = new FaultyDaprClient(backend);
         DaprBinaryProvider provider = injected(faulty, Map.of());
         String sha1 = provider.addStream(new TestBinaryStream(random(4))).getSha1();
         faulty.rewriteBeforeDelete = true;
 
         provider.delete(request(sha1));
 
-        assertThat(backend.stateKeys("statestore")).containsExactly("blob-" + sha1);
+        assertThat(backend.stateKeys("statestore")).contains("blob-" + sha1);
         assertThat(backend.bindingObjects("blobs")).hasSize(1);
     }
 
     @Test
-    void accessibilityFollowsTheSidecarAndStorageIsUnbounded() {
+    void accessibilityFollowsTheSidecar() {
         DaprBinaryProvider provider = injected(backend, Map.of());
         assertThat(provider.isAccessible(Map.of())).isTrue();
         backend.setHealthy(false);
         assertThat(provider.isAccessible(Map.of())).isFalse();
-        assertThat(provider.getStorageInfo()).isSameAs(BinaryProviderBase.INFINITE_STORAGE_INFO);
+    }
+
+    @Test
+    void storageInfoReportsTheBytesStoredAgainstMaxSize() throws Exception {
+        DaprBinaryProvider unbounded = injected(backend, Map.of());
+        unbounded.addStream(new TestBinaryStream(random(300)));
+        StorageInfo info = unbounded.getStorageInfo();
+        assertThat(info.getUsedSpace()).isEqualTo(300);
+        assertThat(info.getTotalSpace()).isEqualTo(Long.MAX_VALUE);
+        assertThat(info.getFreeSpace()).isEqualTo(Long.MAX_VALUE);
+        assertThat(info.getFreeSpaceInPercent()).isEqualTo(100);
+
+        DaprBinaryProvider bounded = injected(backend, Map.of("maxSizeBytes", "1000"));
+        bounded.addStream(new TestBinaryStream(random(450)));
+        info = bounded.getStorageInfo();
+        assertThat(info.getUsedSpace()).isEqualTo(750);
+        assertThat(info.getTotalSpace()).isEqualTo(1000);
+        assertThat(info.getFreeSpace()).isEqualTo(250);
+        assertThat(info.getUsageSpaceInPercent()).isEqualTo(75);
+        assertThat(info.getFreeSpaceInPercent()).isEqualTo(25);
+
+        StorageInfo full = DaprBinaryProvider.storageInfo(1500, 1000);
+        assertThat(full.getFreeSpace()).isZero();
+        assertThat(full.getUsageSpaceInPercent()).isEqualTo(100);
+        assertThat(DaprBinaryProvider.storageInfo(-5, 0).getUsedSpace()).isZero();
+    }
+
+    @Test
+    void storageInfoIsUnboundedWithoutTrackingAndUnknownWhenTheSidecarFails() throws Exception {
+        DaprBinaryProvider untracked = injected(backend, Map.of("trackUsage", "false"));
+        untracked.addStream(new TestBinaryStream(random(10)));
+        assertThat(untracked.getStorageInfo()).isSameAs(BinaryProviderBase.INFINITE_STORAGE_INFO);
+        assertThat(backend.stateKeys("statestore")).doesNotContain("usage");
+
+        FaultyDaprClient faulty = new FaultyDaprClient(backend);
+        faulty.failGet = true;
+        assertThat(injected(faulty, Map.of()).getStorageInfo()).isSameAs(BinaryProviderBase.UNKNOWN_STORAGE_INFO);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "bytes=0-9, 0, 10",
+            "bytes=65530-65545, 65530, 16",
+            "bytes=131072-, 131072, 65541",
+            "bytes=-5, 196608, 5",
+            "bytes=196600-999999, 196600, 13",
+    })
+    void aSingleRangeRequestGetsARangedStreamFromTheChunkThatHoldsIt(String range, long offset, int count)
+            throws Exception {
+        rangeSupport = true;
+        FaultyDaprClient counting = new FaultyDaprClient(backend);
+        DaprBinaryProvider provider = injected(counting, Map.of("chunkSize", Integer.toString(CHUNK)));
+        byte[] content = random(3 * CHUNK + 5);
+        String sha1 = provider.addStream(new TestBinaryStream(content)).getSha1();
+
+        try (InputStream in = provider.getStream(new BinaryElementRequestImpl(sha1, Map.of("Range", range)))) {
+            assertThat(in).isInstanceOf(SkippableInputStream.class);
+            assertThat(((SkippableInputStream) in).isRangedStream()).isTrue();
+            assertThat(in.readAllBytes()).isEqualTo(Arrays.copyOfRange(content, (int) offset, (int) offset + count));
+        }
+    }
+
+    @Test
+    void rangesAreIgnoredWhenDisabledMultipleOrUnsatisfiable() throws Exception {
+        DaprBinaryProvider provider = injected(backend, Map.of("chunkSize", Integer.toString(CHUNK)));
+        byte[] content = random(CHUNK + 3);
+        String sha1 = provider.addStream(new TestBinaryStream(content)).getSha1();
+
+        assertRangeIgnored(provider, sha1, Map.of("Range", "bytes=0-1"), content);
+        rangeSupport = true;
+        provider = injected(backend, Map.of("chunkSize", Integer.toString(CHUNK)));
+        assertRangeIgnored(provider, sha1, Map.of("Range", "bytes=0-1,5-6"), content);
+        assertRangeIgnored(provider, sha1, Map.of("Range", "bytes=0-1", "If-Range", "x"), content);
+        assertRangeIgnored(provider, sha1, Map.of("Range", "bytes=0-1",
+                BinaryElementHeaders.STORAGE_DISABLE_RANGE_SUPPORT.getHeaderName(), "true"), content);
+        assertRangeIgnored(provider, sha1, Map.of("Range", "bytes=999999-"), content);
+        assertRangeIgnored(provider, sha1, Map.of(), content);
+    }
+
+    @Test
+    void parseRangeAcceptsOnlyOneSatisfiableByteRange() {
+        assertThat(DaprBinaryProvider.parseRange("bytes=2-4", 10)).containsExactly(2, 3);
+        assertThat(DaprBinaryProvider.parseRange(" bytes = 2 - ", 10)).containsExactly(2, 8);
+        assertThat(DaprBinaryProvider.parseRange("bytes=-20", 10)).containsExactly(0, 10);
+        assertThat(DaprBinaryProvider.parseRange("bytes=-0", 10)).isNull();
+        assertThat(DaprBinaryProvider.parseRange("bytes=-3", 0)).isNull();
+        assertThat(DaprBinaryProvider.parseRange("bytes=-", 10)).isNull();
+        assertThat(DaprBinaryProvider.parseRange("bytes=5-2", 10)).isNull();
+        assertThat(DaprBinaryProvider.parseRange("bytes=10-", 10)).isNull();
+        assertThat(DaprBinaryProvider.parseRange("items=1-2", 10)).isNull();
+        assertThat(DaprBinaryProvider.parseRange(null, 10)).isNull();
+        assertThat(DaprBinaryProvider.parseRange("bytes=99999999999999999999-", 10)).isNull();
+    }
+
+    @Test
+    void skipMovesOverWholeChunksWithoutFetchingThem() throws Exception {
+        InMemoryDaprClient counted = new InMemoryDaprClient();
+        try (FakeDaprdServer server = new FakeDaprdServer(counted)) {
+            DaprBinaryProvider provider = provider(Map.of("chunkSize", Integer.toString(CHUNK),
+                    "daprHttpEndpoint", server.endpoint().toString()));
+            byte[] content = random(4 * CHUNK);
+            String sha1 = provider.addStream(new TestBinaryStream(content)).getSha1();
+            int before = server.requests().size();
+
+            try (InputStream in = provider.getStream(request(sha1))) {
+                assertThat(in.skip(3L * CHUNK + 7)).isEqualTo(3L * CHUNK + 7);
+                assertThat(in.available()).isZero();
+                assertThat(in.read()).isEqualTo(content[3 * CHUNK + 7] & 0xff);
+                assertThat(in.available()).isEqualTo(CHUNK - 8);
+                assertThat(in.skip(-1)).isZero();
+                assertThat(in.skip(10L * CHUNK)).isEqualTo(CHUNK - 8);
+                assertThat(in.read()).isEqualTo(-1);
+            }
+            long gets = server.requests().subList(before, server.requests().size()).stream()
+                    .filter(r -> r.bodyAsString().contains("\"operation\":\"get\"")).count();
+            assertThat(gets).isEqualTo(1);
+        }
+    }
+
+    private void assertRangeIgnored(DaprBinaryProvider provider, String sha1, Map<String, String> headers,
+                                    byte[] content) throws IOException {
+        try (InputStream in = provider.getStream(new BinaryElementRequestImpl(sha1, headers))) {
+            assertThat(in).isNotInstanceOf(SkippableInputStream.class);
+            assertThat(in.readAllBytes()).isEqualTo(content);
+        }
     }
 
     private DaprBinaryProvider provider(Map<String, String> params) {
@@ -322,7 +463,7 @@ class DaprBinaryProviderTest {
     }
 
     /** The provider as the factory wires it, but with {@code client} instead of one built from the parameters. */
-    private static DaprBinaryProvider injected(DaprClient client, Map<String, String> params) {
+    private DaprBinaryProvider injected(DaprClient client, Map<String, String> params) {
         DaprBinaryProvider provider = new DaprBinaryProvider(client);
         ProviderMetaData meta = metaData(params);
         org.jfrog.storage.binstore.providers.base.MutableBinaryProvider mutable =
@@ -346,12 +487,17 @@ class DaprBinaryProviderTest {
         return meta;
     }
 
-    private static BinaryProviderCallback callback() {
+    private BinaryProviderCallback callback() {
         BinaryProviderCallback callback = mock(BinaryProviderCallback.class);
         when(callback.getBinaryProvidersMap()).thenReturn(BinaryProviderClassScanner.loadProvidersMap());
         when(callback.createBinaryElement(any(), any(), any(), anyLong(), any())).thenAnswer(inv ->
                 new BinaryElementImpl(inv.getArgument(0), inv.getArgument(1), inv.getArgument(2),
                         inv.<Long>getArgument(3)));
+        BinaryStoreContext context = mock(BinaryStoreContext.class);
+        BinaryStoreConfigService config = mock(BinaryStoreConfigService.class);
+        when(callback.getBinaryStoreContext()).thenReturn(context);
+        when(context.getBinaryStoreConfigService()).thenReturn(config);
+        when(config.getBoolValue(BinaryStoreConstValues.cloudBinaryStoreRangeSupportEnabled)).thenReturn(rangeSupport);
         return callback;
     }
 
@@ -365,92 +511,9 @@ class DaprBinaryProviderTest {
         return new BinaryElementRequestImpl(sha1);
     }
 
-    private static byte[] random(int size) {
+    static byte[] random(int size) {
         byte[] content = new byte[size];
         new Random(size).nextBytes(content);
         return content;
-    }
-
-    /** Delegates to a real client, failing or interfering where a test asks it to. */
-    private static final class Faulty implements DaprClient {
-        private final InMemoryDaprClient delegate;
-        private final AtomicInteger creates = new AtomicInteger();
-        int failCreateNumber = -1;
-        boolean failInsert;
-        boolean failGet;
-        boolean rewriteBeforeDelete;
-
-        Faulty(InMemoryDaprClient delegate) {
-            this.delegate = delegate;
-        }
-
-        @Override
-        public Optional<StateEntry> getState(String store, String key) {
-            if (failGet) {
-                throw new DaprException("sidecar unreachable", null);
-            }
-            return delegate.getState(store, key);
-        }
-
-        @Override
-        public void saveState(String store, String key, String valueJson) {
-            delegate.saveState(store, key, valueJson);
-        }
-
-        @Override
-        public void insertState(String store, String key, String valueJson) {
-            if (failInsert) {
-                throw new DaprException("state store down", 500, "ERR_STATE_SAVE");
-            }
-            delegate.insertState(store, key, valueJson);
-        }
-
-        @Override
-        public void deleteState(String store, String key, String etag) {
-            if (rewriteBeforeDelete) {
-                StateEntry current = delegate.getState(store, key).orElseThrow();
-                delegate.saveState(store, key, current.valueJson());
-            }
-            delegate.deleteState(store, key, etag);
-        }
-
-        @Override
-        public byte[] invokeBinding(String binding, String operation, byte[] data, Map<String, String> metadata) {
-            if (operation.equals("create") && creates.incrementAndGet() == failCreateNumber) {
-                throw new DaprException("binding full", 500, "ERR_INVOKE_OUTPUT_BINDING");
-            }
-            return delegate.invokeBinding(binding, operation, data, metadata);
-        }
-
-        @Override
-        public void publish(String pubsub, String topic, byte[] body, String contentType,
-                            Map<String, String> metadata) {
-            delegate.publish(pubsub, topic, body, contentType, metadata);
-        }
-
-        @Override
-        public void saveState(String store, String key, String valueJson, String etag, Duration ttl) {
-            delegate.saveState(store, key, valueJson, etag, ttl);
-        }
-
-        @Override
-        public void scheduleJob(String name, DaprJob job, boolean overwrite) {
-            delegate.scheduleJob(name, job, overwrite);
-        }
-
-        @Override
-        public Optional<DaprJob> getJob(String name) {
-            return delegate.getJob(name);
-        }
-
-        @Override
-        public void deleteJob(String name) {
-            delegate.deleteJob(name);
-        }
-
-        @Override
-        public boolean isHealthy() {
-            return delegate.isHealthy();
-        }
     }
 }

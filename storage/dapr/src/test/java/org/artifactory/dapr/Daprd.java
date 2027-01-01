@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -48,19 +49,26 @@ public final class Daprd implements AutoCloseable {
      * @param scheduler the scheduler's {@code host:port}, or null for none
      */
     public static Daprd start(int appPort, String scheduler) throws IOException, InterruptedException {
-        String binary = System.getProperty("daprd.path", "");
-        if (binary.isBlank() || !Files.isExecutable(Path.of(binary))) {
-            throw new IllegalStateException("daprd.path must name the daprd binary (got '" + binary
-                    + "'); run with -Pdapr-it -Ddaprd.path=/path/to/daprd");
-        }
+        return start("local", Map.of(), appPort, scheduler);
+    }
+
+    /**
+     * Starts daprd with the repository's {@code components/<set>} definitions, every {@code replacements} key
+     * replaced by its value (and the local data path pointed into a temp directory).
+     */
+    public static Daprd start(String set, Map<String, String> replacements, int appPort, String scheduler)
+            throws IOException, InterruptedException {
+        String binary = requiredBinary("daprd.path", "daprd");
         Path dir = Files.createTempDirectory("daprd-it");
         Path resources = Files.createDirectories(dir.resolve("components"));
         Files.createDirectories(dir.resolve("blobs"));
-        Path local = componentsDir();
-        try (var files = Files.list(local)) {
+        try (var files = Files.list(componentsDir().resolveSibling(set))) {
             for (Path component : files.filter(p -> p.toString().endsWith(".yaml")).toList()) {
                 String yaml = Files.readString(component, StandardCharsets.UTF_8)
                         .replace("/var/opt/jfrog/artifactory/data/dapr", dir.toString());
+                for (Map.Entry<String, String> r : replacements.entrySet()) {
+                    yaml = yaml.replace(r.getKey(), r.getValue());
+                }
                 Files.writeString(resources.resolve(component.getFileName()), yaml, StandardCharsets.UTF_8);
             }
         }
@@ -130,6 +138,16 @@ public final class Daprd implements AutoCloseable {
             }
         }
         throw new IllegalStateException("components/local not found above " + here);
+    }
+
+    /** The executable a system property names; the test fails (never skips) without it. */
+    public static String requiredBinary(String property, String what) {
+        String binary = System.getProperty(property, "");
+        if (binary.isBlank() || !Files.isExecutable(Path.of(binary))) {
+            throw new IllegalStateException(property + " must name the " + what + " binary (got '" + binary
+                    + "'); run with -Pdapr-it -D" + property + "=/path/to/" + what);
+        }
+        return binary;
     }
 
     public static int freePort() throws IOException {

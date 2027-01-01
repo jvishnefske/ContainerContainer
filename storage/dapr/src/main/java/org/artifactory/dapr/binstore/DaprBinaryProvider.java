@@ -1,16 +1,14 @@
 package org.artifactory.dapr.binstore;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.artifactory.dapr.DaprClient;
-import org.artifactory.dapr.DaprEtagMismatchException;
-import org.artifactory.dapr.DaprException;
 import org.artifactory.dapr.HttpDaprClient;
-import org.artifactory.dapr.StateEntry;
 import org.jfrog.storage.binstore.annotation.BinaryProviderClassInfo;
+import org.jfrog.storage.binstore.common.RangeAwareInputStream;
+import org.jfrog.storage.binstore.common.StorageInfoImpl;
 import org.jfrog.storage.binstore.exceptions.BinaryStorageException;
 import org.jfrog.storage.binstore.ifc.BinaryStream;
 import org.jfrog.storage.binstore.ifc.model.BinaryElement;
+import org.jfrog.storage.binstore.ifc.model.BinaryElementHeaders;
 import org.jfrog.storage.binstore.ifc.model.BinaryElementRequest;
 import org.jfrog.storage.binstore.ifc.model.BinaryElementState;
 import org.jfrog.storage.binstore.ifc.model.BinaryProvidersResponseMap;
@@ -25,7 +23,9 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
-import java.util.UUID;
+import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Binary provider {@code type="dapr"}: binaries live behind the Dapr sidecar, their content in an output binding
@@ -41,33 +41,33 @@ import java.util.UUID;
  *     </provider>
  * </config>
  * }</pre>
- * One sidecar request carries at most 4 MiB by default (daprd {@code --max-body-size}, spike 001) and binding data
- * travels base64-encoded, so content is written as chunks of {@code chunkSize} bytes (1 MiB by default) under a
- * fresh upload id; only once the whole stream is stored and its SHA-1 known is the record
- * {@code <keyPrefix>blob-<sha1>} inserted, insert-only. A second upload of the same content loses the insert and
- * removes its own chunks, so the record always points at complete content. Reads stream chunk by chunk.
+ * The storage logic is {@link DaprBlobStore}: content as chunks of {@code chunkSize} bytes (one sidecar request carries
+ * at most 4 MiB by default and binding data travels base64-encoded), an insert-only record per SHA-1, an upload record
+ * per upload for the orphan sweep ({@link DaprBinstoreTool} {@code sweep}) and a usage record for
+ * {@link #getStorageInfo()}.
+ * <p>
+ * Reads fetch only the chunks they need: {@code skip} moves over whole chunks without fetching them, and with
+ * {@code artifactory.cloud.binary.store.range.support.enabled} a single-range request ({@code Range: bytes=a-b}, no
+ * {@code If-Range}) gets a ranged stream starting at the chunk that holds byte {@code a}.
  * <p>
  * Parameters: {@code stateStore} (default {@code statestore}), {@code binding} ({@code blobs}), {@code chunkSize}
  * (bytes, 1048576), {@code keyMetadata} (the binding metadata naming an object: {@code fileName} for
  * localstorage, {@code key} for S3 and GCP, {@code blobName} for Azure), {@code keyPrefix} (empty),
  * {@code createMetadata} (extra metadata for writes as {@code k=v,k=v}, for example {@code decodeBase64=true} for
- * S3), {@code daprHttpEndpoint} (default from {@code DAPR_HTTP_ENDPOINT} / {@code DAPR_HTTP_PORT}),
+ * S3), {@code trackUsage} (true: keep the usage record), {@code maxSizeBytes} (0: unbounded; the total space the
+ * storage info reports), {@code daprHttpEndpoint} (default from {@code DAPR_HTTP_ENDPOINT} / {@code DAPR_HTTP_PORT}),
  * {@code timeoutSeconds} (30).
  */
 @BinaryProviderClassInfo(nativeName = "dapr")
 public class DaprBinaryProvider extends BinaryProviderBase {
 
-    static final int DEFAULT_CHUNK_SIZE = 1024 * 1024;
+    static final int DEFAULT_CHUNK_SIZE = DaprBlobStore.DEFAULT_CHUNK_SIZE;
     private static final Logger log = LoggerFactory.getLogger(DaprBinaryProvider.class);
-    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final Pattern SINGLE_RANGE = Pattern.compile("^\\s*bytes\\s*=\\s*(\\d*)\\s*-\\s*(\\d*)\\s*$");
 
     private DaprClient dapr;
-    private String stateStore;
-    private String binding;
-    private int chunkSize;
-    private String keyMetadata;
-    private String keyPrefix;
-    private Map<String, String> createMetadata;
+    private DaprBlobStore store;
+    private long maxSizeBytes;
 
     /** Used by the binary store, which creates providers reflectively; the client comes from the parameters. */
     public DaprBinaryProvider() {
@@ -81,26 +81,27 @@ public class DaprBinaryProvider extends BinaryProviderBase {
     @Override
     public void initialize() {
         super.initialize();
-        stateStore = param("stateStore", "statestore");
-        binding = param("binding", "blobs");
-        keyMetadata = param("keyMetadata", "fileName");
-        keyPrefix = param("keyPrefix", "");
-        chunkSize = Integer.parseInt(param("chunkSize", Integer.toString(DEFAULT_CHUNK_SIZE)));
-        if (chunkSize <= 0) {
-            throw new IllegalArgumentException("dapr binary provider: chunkSize must be positive, got " + chunkSize);
+        DaprBlobStore.Settings settings = new DaprBlobStore.Settings(param("stateStore", "statestore"),
+                param("binding", "blobs"), Integer.parseInt(param("chunkSize", Integer.toString(DEFAULT_CHUNK_SIZE))),
+                param("keyMetadata", "fileName"), param("keyPrefix", ""), parseMetadata(param("createMetadata", "")),
+                Boolean.parseBoolean(param("trackUsage", "true")));
+        maxSizeBytes = Long.parseLong(param("maxSizeBytes", "0"));
+        if (maxSizeBytes < 0) {
+            throw new IllegalArgumentException("dapr binary provider: maxSizeBytes must not be negative, got "
+                    + maxSizeBytes);
         }
-        createMetadata = parseMetadata(param("createMetadata", ""));
         if (dapr == null) {
             Duration timeout = Duration.ofSeconds(Long.parseLong(param("timeoutSeconds", "30")));
             dapr = HttpDaprClient.fromEnvironment(System.getenv(), param("daprHttpEndpoint", ""), timeout);
         }
-        log.info("Dapr binary provider '{}': state store '{}', binding '{}', chunks of {} bytes", getId(), stateStore,
-                binding, chunkSize);
+        store = new DaprBlobStore(dapr, settings);
+        log.info("Dapr binary provider '{}': state store '{}', binding '{}', chunks of {} bytes", getId(),
+                settings.stateStore(), settings.binding(), settings.chunkSize());
     }
 
     @Override
     public BinaryProvidersResponseMap exists(BinaryElementRequest request) {
-        boolean present = manifest(request.getSha1()).isPresent();
+        boolean present = call(() -> store.record(request.getSha1())).isPresent();
         addResponse(present ? BinaryElementState.PRESENT : BinaryElementState.NOT_PRESENT, request);
         if (!present) {
             return next().exists(request);
@@ -110,126 +111,117 @@ public class DaprBinaryProvider extends BinaryProviderBase {
 
     @Override
     public InputStream getStream(BinaryElementRequest request) {
-        Optional<BlobManifest> manifest = manifest(request.getSha1()).map(DaprBinaryProvider::readManifest);
-        if (manifest.isEmpty()) {
+        Optional<BlobManifest> found = call(() -> store.manifest(request.getSha1()));
+        if (found.isEmpty()) {
             return next().getStream(request);
         }
-        return new ChunkInputStream(manifest.get());
+        BlobManifest manifest = found.get();
+        if (rangeSupported(request)) {
+            long[] range = parseRange(request.getHeaders().get("Range"), manifest.length());
+            if (range != null) {
+                log.trace("Ranged read of {}: {} bytes from {}", manifest.sha1(), range[1], range[0]);
+                return new RangeAwareInputStream(store.open(manifest, range[0], range[1]));
+            }
+        }
+        return store.open(manifest, 0, manifest.length());
     }
 
     @Override
     public BinaryElement addStream(BinaryStream binaryStream) throws IOException {
-        String upload = UUID.randomUUID().toString();
-        int chunks = 0;
-        long length = 0;
-        try {
-            try (InputStream in = binaryStream.getStream()) {
-                byte[] chunk;
-                while ((chunk = in.readNBytes(chunkSize)).length > 0) {
-                    dapr.invokeBinding(binding, "create", chunk, createMeta(chunkName(upload, chunks)));
-                    chunks++;
-                    length += chunk.length;
-                }
-            }
-            binaryStream.close();
-        } catch (IOException | RuntimeException e) {
-            deleteChunks(upload, chunks);
-            if (e instanceof DaprException) {
-                throw new BinaryStorageException("Could not store a binary through Dapr binding '" + binding + "': "
-                        + e.getMessage(), e);
-            }
-            throw e;
+        BlobManifest manifest;
+        try (InputStream in = binaryStream.getStream()) {
+            manifest = write(() -> store.put(in, () -> {
+                // the binary stream completes its checksums once closed
+                in.close();
+                binaryStream.close();
+                return new DaprBlobStore.Checksums(binaryStream.getSha1(), binaryStream.getSha2(),
+                        binaryStream.getMd5());
+            }));
         }
-        String sha1 = binaryStream.getSha1();
-        if (sha1 == null) {
-            deleteChunks(upload, chunks);
-            throw new BinaryStorageException("The binary stream gave no SHA-1 after it was fully read");
-        }
-        BlobManifest manifest = new BlobManifest(BlobManifest.VERSION, sha1, binaryStream.getSha2(),
-                binaryStream.getMd5(), length, chunkSize, chunks, upload);
-        try {
-            dapr.insertState(stateStore, recordKey(sha1), MAPPER.writeValueAsString(manifest));
-            log.trace("Stored {} ({} bytes, {} chunks) through Dapr", sha1, length, chunks);
-        } catch (DaprEtagMismatchException e) {
-            log.debug("Binary {} is already stored through Dapr; dropping the duplicate upload {}", sha1, upload);
-            deleteChunks(upload, chunks);
-        } catch (DaprException e) {
-            deleteChunks(upload, chunks);
-            throw new BinaryStorageException("Could not record binary " + sha1 + " in Dapr state store '"
-                    + stateStore + "': " + e.getMessage(), e);
-        }
-        return getCallbackService().createBinaryElement(sha1, binaryStream.getSha2(), binaryStream.getMd5(), length,
-                binaryStream.getHeaders());
+        return getCallbackService().createBinaryElement(manifest.sha1(), binaryStream.getSha2(),
+                binaryStream.getMd5(), manifest.length(), binaryStream.getHeaders());
     }
 
     @Override
     public boolean delete(BinaryElementRequest request) {
-        String sha1 = request.getSha1();
-        Optional<StateEntry> entry = manifest(sha1);
-        if (entry.isPresent()) {
-            BlobManifest manifest = readManifest(entry.get());
-            try {
-                dapr.deleteState(stateStore, recordKey(sha1), entry.get().etag());
-                deleteChunks(manifest.upload(), manifest.chunks());
-            } catch (DaprEtagMismatchException e) {
-                log.warn("Binary {} changed in Dapr state store '{}' while deleting it; left in place", sha1,
-                        stateStore);
-            }
-        }
+        call(() -> store.delete(request.getSha1()));
         return next().delete(request);
     }
 
+    /**
+     * Used and free space from the usage record: total is {@code maxSizeBytes}, or unbounded without it. With
+     * {@code trackUsage=false} the storage is reported as unbounded; when the sidecar cannot be read, as unknown.
+     */
     @Override
     public StorageInfo getStorageInfo() {
-        return INFINITE_STORAGE_INFO;
+        if (!store.settings().trackUsage()) {
+            return INFINITE_STORAGE_INFO;
+        }
+        DaprBlobStore.Usage usage;
+        try {
+            usage = store.usage();
+        } catch (DaprBlobStoreException e) {
+            log.warn("Dapr binary provider '{}': no storage info: {}", getId(), e.getMessage());
+            return UNKNOWN_STORAGE_INFO;
+        }
+        return storageInfo(usage.bytes(), maxSizeBytes);
+    }
+
+    static StorageInfo storageInfo(long used, long max) {
+        // StorageInfoImpl(total, used, free, used %, free %), the order INFINITE_STORAGE_INFO is built with
+        long usedSpace = Math.max(0, used);
+        if (max <= 0) {
+            return new StorageInfoImpl(Long.MAX_VALUE, usedSpace, Long.MAX_VALUE, 0, 100);
+        }
+        long free = Math.max(0, max - usedSpace);
+        long usedPercent = Math.min(100, Math.round(usedSpace * 100.0 / max));
+        return new StorageInfoImpl(max, usedSpace, free, usedPercent, 100 - usedPercent);
     }
 
     @Override
     public boolean isAccessible(Map<String, String> headers) {
-        return dapr.isHealthy() && next().isAccessible(headers);
+        return store.isHealthy() && next().isAccessible(headers);
     }
 
-    private Optional<StateEntry> manifest(String sha1) {
-        try {
-            return dapr.getState(stateStore, recordKey(sha1));
-        } catch (DaprException e) {
-            throw new BinaryStorageException("Could not read the record of " + sha1 + " from Dapr state store '"
-                    + stateStore + "': " + e.getMessage(), e);
+    /** The blob store behind this provider (for tests and tools). */
+    DaprBlobStore store() {
+        return store;
+    }
+
+    private boolean rangeSupported(BinaryElementRequest request) {
+        Map<String, String> headers = request.getHeaders();
+        return headers != null && headers.containsKey("Range") && isValidRangeRequest(request)
+                && !Boolean.parseBoolean(headers.get(BinaryElementHeaders.STORAGE_DISABLE_RANGE_SUPPORT
+                .getHeaderName()));
+    }
+
+    /**
+     * One {@code bytes=} range against content of {@code length} bytes as {offset, count}, or null when the header is
+     * not one satisfiable range (the caller then streams everything and Artifactory applies the range itself).
+     */
+    static long[] parseRange(String header, long length) {
+        Matcher m = header == null ? null : SINGLE_RANGE.matcher(header);
+        if (m == null || !m.matches() || (m.group(1).isEmpty() && m.group(2).isEmpty())) {
+            return null;
         }
-    }
-
-    private static BlobManifest readManifest(StateEntry entry) {
         try {
-            return MAPPER.readValue(entry.valueJson(), BlobManifest.class);
-        } catch (JsonProcessingException e) {
-            throw new BinaryStorageException("Corrupt Dapr binary record " + entry.key() + ": "
-                    + e.getOriginalMessage(), e);
-        }
-    }
-
-    private void deleteChunks(String upload, int chunks) {
-        for (int i = 0; i < chunks; i++) {
-            String name = chunkName(upload, i);
-            try {
-                dapr.invokeBinding(binding, "delete", null, Map.of(keyMetadata, name));
-            } catch (DaprException e) {
-                log.warn("Could not delete chunk {} from Dapr binding '{}': {}", name, binding, e.getMessage());
+            if (m.group(1).isEmpty()) {
+                long suffix = Long.parseLong(m.group(2));
+                if (suffix == 0 || length == 0) {
+                    return null;
+                }
+                long count = Math.min(suffix, length);
+                return new long[] {length - count, count};
             }
+            long first = Long.parseLong(m.group(1));
+            long last = m.group(2).isEmpty() ? length - 1 : Math.min(Long.parseLong(m.group(2)), length - 1);
+            if (first >= length || last < first) {
+                return null;
+            }
+            return new long[] {first, last - first + 1};
+        } catch (NumberFormatException e) {
+            return null;
         }
-    }
-
-    private Map<String, String> createMeta(String name) {
-        Map<String, String> metadata = new HashMap<>(createMetadata);
-        metadata.put(keyMetadata, name);
-        return metadata;
-    }
-
-    String recordKey(String sha1) {
-        return keyPrefix + "blob-" + sha1;
-    }
-
-    String chunkName(String upload, int index) {
-        return keyPrefix + upload + "." + index;
     }
 
     private String param(String name, String defaultValue) {
@@ -253,55 +245,24 @@ public class DaprBinaryProvider extends BinaryProviderBase {
         return metadata;
     }
 
-    /** The content of one stored binary, fetched from the binding one chunk at a time. */
-    private final class ChunkInputStream extends InputStream {
-        private final BlobManifest manifest;
-        private int next;
-        private byte[] current = new byte[0];
-        private int pos;
+    private interface StoreWrite<T> {
+        T run() throws IOException;
+    }
 
-        ChunkInputStream(BlobManifest manifest) {
-            this.manifest = manifest;
+    /** Runs a blob store call, turning its failures into the binary store's exception. */
+    private static <T> T call(Supplier<T> call) {
+        try {
+            return call.get();
+        } catch (DaprBlobStoreException e) {
+            throw new BinaryStorageException(e.getMessage(), e);
         }
+    }
 
-        @Override
-        public int read() throws IOException {
-            if (!fill()) {
-                return -1;
-            }
-            return current[pos++] & 0xff;
-        }
-
-        @Override
-        public int read(byte[] b, int off, int len) throws IOException {
-            if (len == 0) {
-                return 0;
-            }
-            if (!fill()) {
-                return -1;
-            }
-            int n = Math.min(len, current.length - pos);
-            System.arraycopy(current, pos, b, off, n);
-            pos += n;
-            return n;
-        }
-
-        private boolean fill() throws IOException {
-            while (pos >= current.length) {
-                if (next >= manifest.chunks()) {
-                    return false;
-                }
-                String name = chunkName(manifest.upload(), next);
-                try {
-                    current = dapr.invokeBinding(binding, "get", null, Map.of(keyMetadata, name));
-                } catch (DaprException e) {
-                    throw new IOException("Could not read chunk " + name + " of " + manifest.sha1()
-                            + " from Dapr binding '" + binding + "': " + e.getMessage(), e);
-                }
-                next++;
-                pos = 0;
-            }
-            return true;
+    private static <T> T write(StoreWrite<T> call) throws IOException {
+        try {
+            return call.run();
+        } catch (DaprBlobStoreException e) {
+            throw new BinaryStorageException(e.getMessage(), e);
         }
     }
 }

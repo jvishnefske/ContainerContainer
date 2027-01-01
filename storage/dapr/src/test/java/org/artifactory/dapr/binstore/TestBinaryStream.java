@@ -46,6 +46,9 @@ class TestBinaryStream implements BinaryStream {
                 int n = super.read(b, off, len);
                 if (n > 0) {
                     length += n;
+                } else if (n < 0) {
+                    // like Artifactory's binary streams: the checksums are known once the content is exhausted
+                    finish();
                 }
                 return n;
             }
@@ -96,6 +99,12 @@ class TestBinaryStream implements BinaryStream {
         if (!closed) {
             closed = true;
             in.close();
+            finish();
+        }
+    }
+
+    private void finish() {
+        if (sha1Hex == null) {
             sha1Hex = HexFormat.of().formatHex(sha1.digest());
             sha2Hex = HexFormat.of().formatHex(sha2.digest());
             md5Hex = HexFormat.of().formatHex(md5.digest());

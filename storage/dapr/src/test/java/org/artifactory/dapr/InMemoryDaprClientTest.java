@@ -72,10 +72,50 @@ class InMemoryDaprClientTest {
     }
 
     @Test
-    void theObjectNameMetadataIsConfigurable() {
+    void theObjectNameMetadataIsConfigurableAndObjectStoresDeleteAbsentObjectsQuietly() {
         InMemoryDaprClient s3 = new InMemoryDaprClient("key");
         s3.invokeBinding("b", "create", new byte[] {1}, Map.of("key", "o"));
         assertThat(s3.bindingObjects("b")).containsExactly("o");
+        s3.invokeBinding("b", "delete", null, Map.of("key", "absent"));
+        assertThat(s3.bindingObjects("b")).containsExactly("o");
+    }
+
+    @Test
+    void listAnswersLikeLocalstorageOrLikeAnObjectStore() {
+        dapr.invokeBinding("b", "create", new byte[] {1}, Map.of("fileName", "x/2"));
+        dapr.invokeBinding("b", "create", new byte[] {1}, Map.of("fileName", "1"));
+        assertThat(new String(dapr.invokeBindingJson("b", "list", "{\"prefix\":\"zzz\"}", Map.of())))
+                .isEqualTo("[\"/in-memory/b/1\",\"/in-memory/b/x/2\"]");
+        assertThat(new String(dapr.invokeBindingJson("none", "list", null, Map.of()))).isEqualTo("[]");
+        assertThatThrownBy(() -> dapr.invokeBindingJson("b", "query", "{}", Map.of()))
+                .isInstanceOf(DaprException.class).hasMessageContaining("does not support JSON operation query");
+
+        InMemoryDaprClient s3 = new InMemoryDaprClient("key");
+        s3.invokeBinding("b", "create", new byte[] {1, 2}, Map.of("key", "p/1"));
+        assertThat(new String(s3.invokeBindingJson("b", "list", "{\"prefix\":\"p/\"}", Map.of())))
+                .isEqualTo("{\"Contents\":[{\"Key\":\"p/1\",\"Size\":2}],\"IsTruncated\":false,\"NextMarker\":null}");
+        assertThatThrownBy(() -> s3.invokeBindingJson("b", "list", "{bad", Map.of()))
+                .isInstanceOf(DaprException.class).hasMessageContaining("not JSON");
+    }
+
+    @Test
+    void replaceNeedsTheCurrentEtag() {
+        dapr.saveState("s", "k", "1");
+        String etag = dapr.getState("s", "k").orElseThrow().etag();
+        dapr.saveState("s", "k", "2", etag, null);
+        assertThat(dapr.getState("s", "k").orElseThrow().valueJson()).isEqualTo("2");
+        assertThatThrownBy(() -> dapr.saveState("s", "k", "3", etag, null)).isInstanceOf(DaprEtagMismatchException.class);
+        assertThatThrownBy(() -> dapr.saveState("s", "absent", "3", etag, null))
+                .isInstanceOf(DaprEtagMismatchException.class);
+    }
+
+    @Test
+    void insertConflictsCanAnswerLikePostgresql() {
+        dapr.setInsertConflictAsError(true);
+        dapr.insertState("s", "k", "1");
+        assertThatThrownBy(() -> dapr.insertState("s", "k", "2"))
+                .isInstanceOf(DaprException.class).isNotInstanceOf(DaprEtagMismatchException.class)
+                .hasMessageContaining("no item was updated");
     }
 
     @Test

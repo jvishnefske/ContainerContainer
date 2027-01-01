@@ -135,10 +135,23 @@ jobs:
           echo "${SCHEDULER_SHA256}  $RUNNER_TEMP/scheduler.tgz" | sha256sum -c -
           tar -C "$RUNNER_TEMP/daprd" -xzf "$RUNNER_TEMP/scheduler.tgz"
           test -x "$RUNNER_TEMP/daprd/scheduler"
-      - name: Unit tests, coverage floor and real-daprd integration tests of storage/dapr
+      # The S1 parity run (DaprParityIT) needs a real PostgreSQL and S3 API: both from the flake's pinned nixpkgs,
+      # started by the test as loopback processes. nixpkgs marks MinIO insecure (upstream abandoned it); it only
+      # ever listens on 127.0.0.1 with per-run random credentials here.
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - name: Fetch PostgreSQL and MinIO for the parity run
+        run: |
+          pg="$(nix build --inputs-from . nixpkgs#postgresql --no-link --print-out-paths | grep -v -- '-man$')"
+          minio="$(NIXPKGS_ALLOW_INSECURE=1 nix build --impure --inputs-from . nixpkgs#minio --no-link \
+            --print-out-paths)"
+          echo "PG_BIN=$pg/bin" >> "$GITHUB_ENV"
+          echo "MINIO=$minio/bin/minio" >> "$GITHUB_ENV"
+          "$pg/bin/postgres" --version
+          "$minio/bin/minio" --version
+      - name: Unit tests, coverage floor and real-daprd integration tests of storage/dapr (local and parity)
         run: >-
           mvn $MAVEN_ARGS verify -pl storage/dapr -Pdapr-it -Ddaprd.path="$RUNNER_TEMP/daprd/daprd"
-          -Dscheduler.path="$RUNNER_TEMP/daprd/scheduler"
+          -Dscheduler.path="$RUNNER_TEMP/daprd/scheduler" -Dpostgres.bin="$PG_BIN" -Dminio.path="$MINIO"
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

@@ -73,6 +73,52 @@ class HttpDaprClientTest {
     }
 
     @Test
+    void replaceIsACompareAndSetOnTheEtag() throws Exception {
+        client.saveState("statestore", "k", "1");
+        String etag = client.getState("statestore", "k").orElseThrow().etag();
+
+        client.saveState("statestore", "k", "2", etag, null);
+
+        assertThat(client.getState("statestore", "k").orElseThrow().valueJson()).isEqualTo("2");
+        assertThatThrownBy(() -> client.saveState("statestore", "k", "3", etag, null))
+                .isInstanceOf(DaprEtagMismatchException.class);
+        assertThatThrownBy(() -> client.saveState("statestore", "absent", "3", etag, null))
+                .isInstanceOf(DaprEtagMismatchException.class);
+        JsonNode body = mapper.readTree(daprd.requests().get(2).body());
+        assertThat(body.get(0).get("etag").asText()).isEqualTo(etag);
+        assertThat(body.get(0).get("options").get("concurrency").asText()).isEqualTo("first-write");
+        assertThat(client.getState("statestore", "k").orElseThrow().valueJson()).isEqualTo("2");
+    }
+
+    @Test
+    void jsonBindingDataTravelsAsADocumentNotBase64() throws Exception {
+        InMemoryDaprClient s3 = new InMemoryDaprClient("key");
+        try (FakeDaprdServer server = new FakeDaprdServer(s3)) {
+            HttpDaprClient c = new HttpDaprClient(server.endpoint(), null, Duration.ofSeconds(5));
+            for (String name : new String[] {"a/1", "a/2", "a/3", "b/1"}) {
+                c.invokeBinding("s3", "create", new byte[] {7}, Map.of("key", name));
+            }
+
+            JsonNode page = mapper.readTree(c.invokeBindingJson("s3", "list",
+                    "{\"prefix\":\"a/\",\"maxResults\":2,\"marker\":\"\"}", Map.of()));
+            JsonNode rest = mapper.readTree(c.invokeBindingJson("s3", "list",
+                    "{\"prefix\":\"a/\",\"marker\":\"a/2\"}", Map.of()));
+
+            assertThat(page.path("Contents").findValuesAsText("Key")).containsExactly("a/1", "a/2");
+            assertThat(page.path("IsTruncated").asBoolean()).isTrue();
+            assertThat(page.path("NextMarker").isNull()).isTrue();
+            assertThat(rest.path("Contents").findValuesAsText("Key")).containsExactly("a/3");
+            assertThat(rest.path("Contents").get(0).path("Size").asInt()).isEqualTo(1);
+            JsonNode sent = mapper.readTree(server.requests().get(4).body());
+            assertThat(sent.get("data").get("maxResults").asInt()).isEqualTo(2);
+            assertThat(mapper.readTree(c.invokeBindingJson("s3", "list", null, Map.of())).path("Contents"))
+                    .hasSize(4);
+        }
+        assertThatThrownBy(() -> client.invokeBindingJson("blobs", "list", "{not json", Map.of()))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void deleteWithAStaleEtagIsRefusedAndWithTheCurrentOneSucceeds() {
         client.saveState("statestore", "k", "1");
         String etag = client.getState("statestore", "k").orElseThrow().etag();

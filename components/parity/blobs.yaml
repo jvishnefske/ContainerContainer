@@ -1,0 +1,27 @@
+# Parity run (storage/dapr DaprParityIT): binary content in a real S3 API (MinIO on loopback). The test starts a
+# throwaway MinIO with per-run random credentials and replaces the @...@ placeholders. binarystore.xml then sets
+# <keyMetadata>key</keyMetadata> and <createMetadata>decodeBase64=true</createMetadata>, as for AWS S3.
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: blobs
+spec:
+  type: bindings.aws.s3
+  version: v1
+  metadata:
+    - name: bucket
+      value: "@S3_BUCKET@"
+    - name: region
+      value: "us-east-1"
+    - name: endpoint
+      value: "@S3_ENDPOINT@"
+    - name: forcePathStyle
+      value: "true"
+    - name: disableSSL
+      value: "true"
+    - name: accessKey
+      value: "@S3_ACCESS_KEY@"
+    - name: secretKey
+      value: "@S3_SECRET_KEY@"
+    - name: decodeBase64
+      value: "true"

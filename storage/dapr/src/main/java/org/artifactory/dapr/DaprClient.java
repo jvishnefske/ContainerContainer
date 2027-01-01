@@ -64,6 +64,15 @@ public interface DaprClient {
     byte[] invokeBinding(String binding, String operation, byte[] data, Map<String, String> metadata);
 
     /**
+     * Invokes an output binding operation whose {@code data} is a JSON document rather than bytes (for example the
+     * {@code list} request of bindings.aws.s3: {@code {"prefix": ..., "maxResults": ..., "marker": ...}}).
+     *
+     * @param dataJson the request data as JSON, or null for none
+     * @return the raw response body (empty when the operation returns none)
+     */
+    byte[] invokeBindingJson(String binding, String operation, String dataJson, Map<String, String> metadata);
+
+    /**
      * Publishes one message. {@code contentType} {@code application/cloudevents+json} sends a CloudEvent as is;
      * other types are wrapped in a CloudEvent by the sidecar. {@code metadata} becomes the publish request metadata
      * (for example {@code partitionKey} for Kafka).
