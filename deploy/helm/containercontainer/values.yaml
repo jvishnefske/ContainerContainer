@@ -122,6 +122,16 @@ dapr:
   # Publish UEM v2 events to this pub/sub component (sets artifactory.uemv2.publisher.enabled=true,
   # artifactory.uemv2.publisher.transport=dapr and artifactory.uemv2.dapr.pubsub in JAVA_OPTIONS). Empty: off.
   eventsPubsub: ""
+  # Read the master key, database settings and binary store credentials from this Dapr secret store first (S10;
+  # JF_SHARED_DAPR_SECRETS_STORE). "kubernetes" is Dapr's built-in store for the namespace's Secrets; the pod's
+  # service account then needs "get" on that Secret. system.yaml and master.key stay the fallback. Empty: off.
+  secretStore: ""
+  # The secret holding them: keys named like system.yaml keys (shared.security.masterKey, shared.database.password,
+  # ...) and binarystore.<providerId>.<param>. Empty: "artifactory".
+  secretName: ""
+  # Override artifactory.system.properties with the "artifactory.*" items of this Dapr configuration store (S11;
+  # JF_SHARED_DAPR_CONFIGURATION_STORE), polled for changes. Empty: off.
+  configurationStore: ""
 
 podAnnotations: {}
 podLabels: {}

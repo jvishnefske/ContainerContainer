@@ -15,10 +15,13 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.StringJoiner;
+import java.util.function.Function;
 
 /**
  * {@link DaprClient} over the sidecar's HTTP API (v1.0), with the JDK HTTP client and Jackson only: no Dapr SDK, gRPC,
@@ -133,6 +136,39 @@ public final class HttpDaprClient implements DaprClient {
         send(request("/v1.0/publish/" + seg(pubsub) + "/" + seg(topic) + query)
                 .header("Content-Type", contentType)
                 .POST(HttpRequest.BodyPublishers.ofByteArray(body)), "publish to " + pubsub + "/" + topic);
+    }
+
+    @Override
+    public Map<String, String> getSecret(String store, String name) {
+        HttpResponse<byte[]> response = send(request("/v1.0/secrets/" + seg(store) + "/" + seg(name)).GET(),
+                "get secret " + name + " from " + store);
+        return readStringMap(response.body(), node -> node.asText());
+    }
+
+    @Override
+    public Map<String, String> getConfiguration(String store, Collection<String> keys) {
+        StringJoiner query = new StringJoiner("&", "?", "").setEmptyValue("");
+        keys.forEach(k -> query.add("key=" + q(k)));
+        HttpResponse<byte[]> response = send(request("/v1.0/configuration/" + seg(store) + query).GET(),
+                "get configuration from " + store);
+        return readStringMap(response.body(), item -> item.path("value").asText());
+    }
+
+    private Map<String, String> readStringMap(byte[] body, Function<JsonNode, String> value) {
+        Map<String, String> result = new LinkedHashMap<>();
+        if (body.length == 0) {
+            return result;
+        }
+        JsonNode doc;
+        try {
+            doc = mapper.readTree(body);
+        } catch (IOException e) {
+            throw new DaprException("Dapr sidecar at " + base + " answered a document that is not JSON", e);
+        }
+        if (doc != null && doc.isObject()) {
+            doc.fields().forEachRemaining(e -> result.put(e.getKey(), value.apply(e.getValue())));
+        }
+        return result;
     }
 
     @Override

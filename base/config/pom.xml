@@ -32,6 +32,20 @@
 
     <dependencies>
 
+        <!-- Fork: secrets and system property overrides from Dapr (docs/dapr-migration.md, S10 and S11) -->
+        <dependency>
+            <groupId>org.artifactory</groupId>
+            <artifactId>containercontainer-dapr</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>org.artifactory</groupId>
+            <artifactId>containercontainer-dapr</artifactId>
+            <version>${project.version}</version>
+            <type>test-jar</type>
+            <scope>test</scope>
+        </dependency>
+
         <dependency>
             <groupId>org.artifactory</groupId>
             <artifactId>artifactory-base-api</artifactId>

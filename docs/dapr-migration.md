@@ -37,8 +37,8 @@ caches.
 | S7 | KV-shaped tables | `ConfigsDao` (`configs`: name -> blob, optimistic update on `last_modified`), `SystemStatesDao`, `TrustedKeysDao`, `TransparentRepositoryConfigDao`, `NodeMetaInfoDao`, `GridTopologyDao`, `FederatedMirrorsMetadataDao`, `TasksDao`, `WatchesDao` | single-key get/put/delete, optimistic concurrency, few scans | **state store** (etag = optimistic update, transactions for multi-key, TTL) | **Yes** | a `KvStore` seam per DAO with the JDBC implementation as default and a Dapr one (`DaprClient` state calls; etag replaces `last_modified` compare-and-set). `configs` first: it holds the config descriptor, so parity is easy to test end to end | 2 |
 | S8 | Relational core: nodes, properties, builds, stats, traffic, policies, bundles | `NodesDao` (44 queries on `nodes`), `PropertiesDao`, `BuildsDao` (14 joins), `ArtifactBundlesDao`, `StatsDao`, AQL (`storage/db/.../aql`, 369 classes) | SQL with joins, aggregates, `FOR UPDATE`, streaming result sets, multi-statement DB transactions, 5 dialects | state store query API (alpha), **bindings.postgresql** (`exec`/`query`) | **No** | The state store is key/value: its query API has no joins, aggregates, locks or cross-key transactions, and AQL compiles to joins over `nodes`, `node_props`, `archive_*` and `build_*`. The PostgreSQL binding runs one statement per call: no transaction spans two calls, no streaming, no batches, no BLOB columns, so it cannot carry the DAO layer either. Design: **the relational core stays on JDBC**; its credentials and connection settings move to a Dapr secret store (S10). A full rewrite onto a document store is a product decision, not a migration step, and is out of scope | 5 (credentials only) |
 | S9 | Schema and migrations | `ddl/schema.sql`, `conversion/<db>/*.sql`, 295 converters, `MigrationStatusDao`, `DbVersionDao` | DDL per dialect | none | No | stays with S8. Dapr state stores create their own tables (`tablePrefix`) | - |
-| S10 | Secrets | `master.key`, DB password in `system.yaml`, binarystore credentials (encrypted with the master key), join/signing keys | files and env | **secret store** (Kubernetes, Vault, local file) | Yes | read through `DaprClient` secrets at startup with the file as fallback; Helm maps Secrets to the Dapr Kubernetes secret store | 5 |
-| S11 | Configuration | `ConstantValues` / `artifactory.system.properties`, config descriptor (in `configs`, see S7) | properties file, restart to apply | **configuration** API (Redis, PostgreSQL, Azure App Config) | Partial | overrides for `ConstantValues` with subscription to changes where a constant is read per call (most are); the descriptor follows S7 | 5 |
+| S10 | Secrets | `master.key`, DB password in `system.yaml`, binarystore credentials (encrypted with the master key), join/signing keys | files and env | **secret store** (Kubernetes, Vault, local file) | Yes | read through `DaprClient` secrets at startup with the file as fallback; Helm maps Secrets to the Dapr Kubernetes secret store | **5 (done, opt-in)** |
+| S11 | Configuration | `ConstantValues` / `artifactory.system.properties`, config descriptor (in `configs`, see S7) | properties file, restart to apply | **configuration** API (Redis, PostgreSQL, Azure App Config) | Partial | overrides for `ConstantValues`, polled for changes, effective at once where a constant is read per call (most are); the descriptor follows S7 | **5 (done, opt-in)** |
 | S12 | Scheduled jobs | Quartz `RAMJobStore` (`META-INF/spring/scheduling.xml`), 86 job classes, `QuartzTaskHistoryDao`, `JobsDao` | in-memory schedules, history in DB | **jobs** API (needs the Dapr scheduler service), **workflow** for long runs (GC, cleanup policies, replication) | Partial | a Quartz trigger source backed by Dapr jobs (durable, fires once per cluster); long tasks as workflows with checkpoints. Self-hosted needs `scheduler` next to daprd | 6 |
 | S13 | Distributed locks | `LockingProvider` (`jvm` default, `db`, `optimistic`), `LockServiceImpl`, `DbDistributeLocksDao` (`distributed_locks`), `BlockingLockDao` (`FOR UPDATE`) | JVM locks single node; DB locks in HA | **distributed lock** API | Partial | a `dapr` `LockingProviderTypeEnum` value: leases (`expiryInSeconds`) with polling; no blocking wait, no fencing token, no reentrancy, only `lock.redis` (spike 001). Row locks (`FOR UPDATE`) stay in S8. Only matters for HA: the fork is single node (embedded access) | 7 |
 | S14 | HA node messaging | `HaAddon`/`HaCommonAddon` propagation, `artifactory_servers` heartbeat (`ArtifactoryServersDao`) | Pro-only in upstream; OSS refuses replicas > 1 (Helm guard) | **service invocation**, pub/sub, **actors** for singletons | Partial | only if HA becomes a goal: heartbeat in a state store with TTL, propagation over pub/sub, singleton jobs as actors | 7 |
@@ -66,6 +66,43 @@ Known limits of the phase 1 binary provider, for phase 2: no range reads (a rang
 chunk), no storage statistics (`getStorageInfo` is unbounded), no file listing for the binary store's
 consistency tools, and orphan chunks are possible if the process dies between the chunk writes and the record
 insert (the record is never written, so content is never served incomplete; a sweep is phase 2).
+
+## Phase 5: secrets and configuration (S10, S11, S8 credentials)
+
+Both seams are off unless their store is named, in `system.yaml` or as `JF_` environment variables (Helm:
+`dapr.secretStore`, `dapr.secretName`, `dapr.configurationStore`, which need `dapr.enabled`). Settings in
+`DaprSidecarSettings`: `shared.dapr.secrets.store`, `shared.dapr.secrets.name` (default `artifactory`),
+`shared.dapr.configuration.store`, `shared.dapr.configuration.pollSeconds` (default 30, 0 = no poll),
+`shared.dapr.endpoint`, `shared.dapr.timeoutMillis`, `shared.dapr.startupWaitSeconds` (default 60).
+
+- **Secrets (S10, S8 credentials)**: one secret whose keys name what they replace. A `system.yaml` key
+  (`shared.security.masterKey`, `shared.security.joinKey`, `shared.database.url`/`username`/`password`, ...) wins
+  over `system.yaml`, the environment and `master.key`; a service key (`artifactory.database.password`) also answers
+  from its shared form. `ArtifactoryHome` builds `DaprSysConfig`, a `SysConfig` with the secret in front, so every
+  reader (`SysConfigHelper.getMasterKey()`, `DbProperties`, Access, the crypto helpers) sees the same values with no
+  change at the call sites. `binarystore.<providerId>.<param>` keys set that provider's `binarystore.xml`
+  parameter after the stock master-key decryption (`DaprSecretBinaryProviderConfigDecrypter`, wrapped around
+  whichever decrypter bean exists by `DaprSecretDecrypterPostProcessor`), so the file needs neither the value nor its
+  encrypted form. Components that talk to backing services themselves (the Dapr binary store's S3 binding, the
+  PostgreSQL state store) take their credentials from the secret store through `secretKeyRef`, as in
+  `components/kubernetes`. The secret is read once, at startup; a configured store whose sidecar or secret cannot be
+  read fails startup instead of silently running on the file values. Kubernetes: Dapr's built-in `kubernetes`
+  store, a Secret named `artifactory`; self-hosted: `components/local/secretstore.yaml` (`secretstores.local.file`,
+  `multiValued`).
+- **Configuration (S11)**: every item of the configuration store whose key starts with `artifactory.` overrides
+  `artifactory.system.properties`, applied on each load of the system properties. Changes are found by polling:
+  Dapr's HTTP subscription calls the application back on an app port, which the server does not expose to the
+  sidecar. A poll that finds a different item set reloads the system properties (file, then overrides) into a new
+  instance that replaces the old one atomically, so a removed item brings the file value back. Constants read per
+  call pick the change up at once; constants cached at startup need a restart, as with the file. A failed poll keeps
+  the last values. Redis (`components/redis`) self-hosted, PostgreSQL (`components/kubernetes`) in a cluster.
+- Measured on daprd 1.19.3 and mirrored by the fake: a secret answers a key/value map (a `multiValued` local file
+  secret and a Kubernetes Secret answer all their keys); an absent secret is 500 `ERR_SECRET_GET`, an unknown secret
+  store 401 `ERR_SECRET_STORE_NOT_FOUND`; configuration with no `key` parameter answers every item, absent keys are
+  left out, an unknown store is 400 `ERR_CONFIGURATION_STORE_NOT_FOUND`; Redis values may carry `||version`.
+- Tests: `ArtifactoryHomeDaprTest` (base/config, end to end through `ArtifactoryHome` with a fake daprd over HTTP:
+  master key, database settings, fallbacks, startup failures, poll and revert) and `DaprSecretsConfigurationIT`
+  against a real daprd with the local secret file and a throwaway Redis (`-Dredis.path=...`).
 
 ## Phases and order
 

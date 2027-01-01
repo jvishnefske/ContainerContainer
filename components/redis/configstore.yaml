@@ -1,0 +1,16 @@
+# System property overrides of the fork (S11): every item whose key starts with "artifactory." wins over
+# artifactory.system.properties, for example `SET artifactory.search.maxResults "500"` (Dapr's Redis format also
+# takes "value||version"). Select it with shared.dapr.configuration.store=configstore. Dapr has no configuration
+# store without an external service, so this needs a Redis next to daprd (the real-daprd tests start one).
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: configstore
+spec:
+  type: configuration.redis
+  version: v1
+  metadata:
+    - name: redisHost
+      value: "127.0.0.1:6379"
+    - name: redisPassword
+      value: ""

@@ -1,5 +1,6 @@
 package org.artifactory.dapr;
 
+import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
 
@@ -56,6 +57,23 @@ public interface DaprClient {
      * (for example {@code partitionKey} for Kafka).
      */
     void publish(String pubsub, String topic, byte[] body, String contentType, Map<String, String> metadata);
+
+    /**
+     * Reads one secret: a map of its keys to values. A single-valued secret answers one entry named like the secret;
+     * a Kubernetes Secret or a {@code multiValued} local file secret answers all its keys.
+     *
+     * @throws DaprException when the secret or the store does not exist (daprd answers 500 {@code ERR_SECRET_GET}
+     *                       and 401 {@code ERR_SECRET_STORE_NOT_FOUND}) or the store fails
+     */
+    Map<String, String> getSecret(String store, String name);
+
+    /**
+     * Reads configuration items: key to value. Absent keys are left out of the result; an empty {@code keys} reads
+     * every item of the store.
+     *
+     * @throws DaprException when the store does not exist (400 {@code ERR_CONFIGURATION_STORE_NOT_FOUND}) or fails
+     */
+    Map<String, String> getConfiguration(String store, Collection<String> keys);
 
     /** True when the sidecar answers and its components are initialised. */
     boolean isHealthy();

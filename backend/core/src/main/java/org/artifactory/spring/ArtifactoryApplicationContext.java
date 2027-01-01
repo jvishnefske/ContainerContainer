@@ -428,6 +428,9 @@ public class ArtifactoryApplicationContext extends ClassPathXmlApplicationContex
                 return bean;
             }
         });
+        // Fork: binary store credentials from the Dapr secret store, when it is configured (S10)
+        beanFactory.addBeanPostProcessor(
+                new DaprSecretDecrypterPostProcessor(() -> getArtifactoryHome().getDaprSecretOverrides()));
     }
 
     @Override

@@ -23,7 +23,7 @@
     <properties>
         <!-- Line coverage floor of this module's unit tests (jacoco:check in the dapr-it profile, see ci.yml).
              Ratchet it up when coverage rises; never lower it to get a green build. -->
-        <dapr.coverage.line.minimum>0.97</dapr.coverage.line.minimum>
+        <dapr.coverage.line.minimum>0.98</dapr.coverage.line.minimum>
         <dapr.jacoco.version>0.8.14</dapr.jacoco.version>
     </properties>
 
@@ -44,10 +44,28 @@
         </dependency>
     </dependencies>
 
+    <build>
+        <plugins>
+            <!-- The test fakes (FakeDaprdServer, InMemoryDaprClient users) for the modules that call Dapr -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jar-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <goals>
+                            <goal>test-jar</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+
     <profiles>
-        <!-- mvn -pl storage/dapr verify -Pdapr-it -Ddaprd.path=/path/to/daprd
+        <!-- mvn -pl storage/dapr verify -Pdapr-it -Ddaprd.path=/path/to/daprd -Dredis.path=/path/to/redis-server
              Runs the unit tests with coverage, enforces the line coverage floor, then the *IT tests against a real
-             daprd (self-hosted, no Docker) with local components only. A missing daprd fails the build. -->
+             daprd (self-hosted, no Docker) with local components plus a throwaway Redis for the configuration
+             store. A missing daprd or redis-server fails the build. -->
         <profile>
             <id>dapr-it</id>
             <build>
@@ -116,6 +134,7 @@
                                     <reportsDirectory>${project.build.directory}/daprd-it-reports</reportsDirectory>
                                     <systemPropertyVariables>
                                         <daprd.path>${daprd.path}</daprd.path>
+                                        <redis.path>${redis.path}</redis.path>
                                     </systemPropertyVariables>
                                 </configuration>
                             </execution>

@@ -2,9 +2,12 @@ package org.artifactory.dapr;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -24,6 +27,8 @@ public final class InMemoryDaprClient implements DaprClient {
     private final Map<String, Map<String, byte[]>> bindings = new ConcurrentHashMap<>();
     private final List<Message> published = new CopyOnWriteArrayList<>();
     private final Map<String, List<Consumer<Message>>> subscribers = new ConcurrentHashMap<>();
+    private final Map<String, Map<String, Map<String, String>>> secrets = new ConcurrentHashMap<>();
+    private final Map<String, Map<String, String>> configurations = new ConcurrentHashMap<>();
     private volatile boolean healthy = true;
 
     /** A message published through {@link #publish}. */
@@ -116,8 +121,54 @@ public final class InMemoryDaprClient implements DaprClient {
     }
 
     @Override
+    public Map<String, String> getSecret(String store, String name) {
+        Map<String, Map<String, String>> secretStore = secrets.get(store);
+        if (secretStore == null) {
+            throw new DaprException("failed finding secret store with key " + store, 401,
+                    "ERR_SECRET_STORE_NOT_FOUND");
+        }
+        Map<String, String> secret = secretStore.get(name);
+        if (secret == null) {
+            throw new DaprException("failed getting secret with key " + name + " from secret store " + store
+                    + ": secret " + name + " not found", 500, "ERR_SECRET_GET");
+        }
+        return new LinkedHashMap<>(secret);
+    }
+
+    @Override
+    public Map<String, String> getConfiguration(String store, Collection<String> keys) {
+        Map<String, String> items = configurations.get(store);
+        if (items == null) {
+            throw new DaprException("configuration store " + store + " not found", 400,
+                    "ERR_CONFIGURATION_STORE_NOT_FOUND");
+        }
+        Map<String, String> result = new TreeMap<>();
+        if (keys.isEmpty()) {
+            result.putAll(items);
+        } else {
+            keys.stream().filter(items::containsKey).forEach(k -> result.put(k, items.get(k)));
+        }
+        return result;
+    }
+
+    @Override
     public boolean isHealthy() {
         return healthy;
+    }
+
+    /** Stores secret {@code name} with its key/value pairs in {@code store}, creating the store. */
+    public void putSecret(String store, String name, Map<String, String> values) {
+        secrets.computeIfAbsent(store, s -> new ConcurrentHashMap<>()).put(name, Map.copyOf(values));
+    }
+
+    /** Sets configuration item {@code key} of {@code store}, creating the store. */
+    public void putConfiguration(String store, String key, String value) {
+        configurations.computeIfAbsent(store, s -> new ConcurrentHashMap<>()).put(key, value);
+    }
+
+    /** Removes configuration item {@code key} of {@code store}. */
+    public void removeConfiguration(String store, String key) {
+        configurations.getOrDefault(store, new ConcurrentHashMap<>()).remove(key);
     }
 
     /** Subscribes {@code subscriber} to {@code topic} of {@code pubsub}; delivery is synchronous. */

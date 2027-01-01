@@ -51,3 +51,25 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end }}
 {{- join " " $opts }}
 {{- end }}
+
+{{/* Env entries selecting the Dapr secret store (S10) and configuration store (S11); empty when both are off. */}}
+{{- define "containercontainer.daprEnv" -}}
+{{- $d := .Values.dapr }}
+{{- if or $d.secretStore $d.configurationStore }}
+{{- if not $d.enabled }}
+{{- fail "dapr.secretStore and dapr.configurationStore need dapr.enabled=true (they are read through the Dapr sidecar)" }}
+{{- end }}
+{{- end }}
+{{- if $d.secretStore }}
+- name: JF_SHARED_DAPR_SECRETS_STORE
+  value: {{ $d.secretStore | quote }}
+{{- with $d.secretName }}
+- name: JF_SHARED_DAPR_SECRETS_NAME
+  value: {{ . | quote }}
+{{- end }}
+{{- end }}
+{{- with $d.configurationStore }}
+- name: JF_SHARED_DAPR_CONFIGURATION_STORE
+  value: {{ . | quote }}
+{{- end }}
+{{- end }}

@@ -223,6 +223,12 @@
             <artifactId>containercontainer-dapr</artifactId>
             <version>${project.version}</version>
         </dependency>
+        <!-- Fork: DaprSecretDecrypterPostProcessor wraps binary-store-core's decrypter bean; the WAR ships the jar -->
+        <dependency>
+            <groupId>org.jfrog.storage</groupId>
+            <artifactId>binary-store-core</artifactId>
+            <scope>provided</scope>
+        </dependency>
 
         <dependency>
             <groupId>org.artifactory</groupId>

@@ -37,9 +37,14 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.time.DateUtils;
 import org.artifactory.common.ConstantValues;
 import org.artifactory.common.config.db.ArtifactoryDbProperties;
+import org.artifactory.common.dapr.DaprSysConfig;
 import org.artifactory.common.ha.HaNodeProperties;
 import org.artifactory.common.profile.PackageProfile;
 import org.artifactory.common.property.ArtifactorySystemProperties;
+import org.artifactory.dapr.DaprClient;
+import org.artifactory.dapr.DaprSidecarSettings;
+import org.artifactory.dapr.config.DaprConfigurationOverrides;
+import org.artifactory.dapr.secrets.DaprSecretOverrides;
 import org.artifactory.exception.ProductVersionNotFoundException;
 import org.artifactory.mime.MimeTypes;
 import org.artifactory.mime.MimeTypesReader;
@@ -239,7 +244,8 @@ public class ArtifactoryHome implements Home {
     private EncryptionWrapper artifactoryEncryptionWrapper;
     private EncryptionWrapper masterEncryptionWrapper;
     private JFrogMasterKeyEncrypter jFrogMasterKeyEncrypter;
-    private ArtifactorySystemProperties artifactorySystemProperties;
+    private volatile ArtifactorySystemProperties artifactorySystemProperties;
+    private DaprConfigurationOverrides daprConfiguration;
     private ArtifactoryDbProperties dbProperties;
     private final String technicalServerName;
 
@@ -252,7 +258,9 @@ public class ArtifactoryHome implements Home {
     public ArtifactoryHome(@Nullable String homeDirPath) {
         try {
             log.info("Creating Artifactory home at '{}'", homeDirPath);
-            sysConfig = new SysConfig.Builder().withHome(homeDirPath).build();
+            // Fork: secrets from a Dapr secret store in front of system.yaml when shared.dapr.secrets.store is set
+            sysConfig = DaprSysConfig.wrapIfEnabled(homeDirPath,
+                    new SysConfig.Builder().withHome(homeDirPath).build(), System.getenv());
             homeDir = sysConfig.getHomeDir().toFile().getAbsoluteFile();
             sysLayout = new SysLayout(homeDir, ARTIFACTORY_SERVICE_NAME);
             appDir = sysLayout.getProductApp();
@@ -805,19 +813,56 @@ public class ArtifactoryHome implements Home {
     }
 
 
-    protected void initArtifactorySystemPropertiesInternal() {
+    protected synchronized void initArtifactorySystemPropertiesInternal() {
+        Map<String, String> daprOverrides = daprConfigurationOverrides();
         try {
             File file = getArtifactorySystemPropertiesFile();
             // avoid unstable state - reload to new instance and then replace reference atomically
             ArtifactorySystemProperties newProps = new ArtifactorySystemProperties();
             newProps.loadArtifactorySystemProperties(file,
                     getRunningArtifactoryServiceVersion(), getRunningArtifactoryProductVersion());
+            // Fork: items of the Dapr configuration store win over the properties file (S11)
+            daprOverrides.forEach(newProps::setProperty);
             artifactorySystemProperties = newProps;
             setActiveSpringProfiles(newProps);
         } catch (Exception e) {
             throw new IllegalStateException("Failed to parse artifactory system properties from: " +
                     getArtifactorySystemPropertiesFile().getAbsolutePath(), e);
         }
+    }
+
+    /**
+     * Fork: the system property overrides of the Dapr configuration store (S11), empty unless
+     * {@code shared.dapr.configuration.store} is set. The first call reads the store (failing when it cannot) and
+     * starts the poll that reloads the system properties whenever the items change.
+     */
+    private Map<String, String> daprConfigurationOverrides() {
+        DaprSidecarSettings settings = DaprSidecarSettings.from(sysConfig::get);
+        if (!settings.configurationEnabled()) {
+            return Map.of();
+        }
+        if (daprConfiguration == null) {
+            DaprClient client = settings.client(System.getenv());
+            settings.awaitHealthy(client, DaprSidecarSettings.Sleeper.THREAD);
+            DaprConfigurationOverrides overrides = new DaprConfigurationOverrides(client,
+                    settings.configurationStore(), changed -> initArtifactorySystemPropertiesInternal());
+            overrides.load();
+            overrides.start(settings.configurationPoll());
+            daprConfiguration = overrides;
+        }
+        return daprConfiguration.current();
+    }
+
+    /** Fork: stops polling the Dapr configuration store, if it was started. */
+    public synchronized void closeDaprConfiguration() {
+        if (daprConfiguration != null) {
+            daprConfiguration.close();
+        }
+    }
+
+    /** Fork: the secret read from the Dapr secret store at startup (S10), empty when that store is off. */
+    public Optional<DaprSecretOverrides> getDaprSecretOverrides() {
+        return sysConfig instanceof DaprSysConfig dapr ? Optional.of(dapr.getSecrets()) : Optional.empty();
     }
 
     public void initArtifactorySystemProperties() {

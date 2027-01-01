@@ -1,0 +1,20 @@
+# System property overrides (S11) from PostgreSQL: rows of the table are configuration items; keys starting with
+# "artifactory." override artifactory.system.properties (shared.dapr.configuration.store=configstore). Secrets (S10)
+# need no component in Kubernetes: Dapr's built-in "kubernetes" secret store reads the Secret named by
+# shared.dapr.secrets.name (default "artifactory") from the pod's namespace (shared.dapr.secrets.store=kubernetes).
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: configstore
+spec:
+  type: configuration.postgresql
+  version: v1
+  metadata:
+    - name: connectionString
+      secretKeyRef:
+        name: dapr-postgresql
+        key: dsn
+    - name: table
+      value: artifactory_configuration
+auth:
+  secretStore: kubernetes

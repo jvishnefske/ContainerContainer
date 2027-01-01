@@ -14,6 +14,7 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
@@ -122,6 +123,25 @@ public final class FakeDaprdServer implements AutoCloseable {
                 backend.publish(dec(parts[1]), dec(parts[2]), body,
                         exchange.getRequestHeaders().getFirst("Content-Type"), metadata);
                 respond(exchange, 204, new byte[0], null);
+            }
+            case "secrets" -> {
+                Map<String, String> secret = backend.getSecret(dec(parts[1]), dec(parts[2]));
+                respond(exchange, 200, mapper.writeValueAsBytes(secret), "application/json");
+            }
+            case "configuration" -> {
+                List<String> keys = new ArrayList<>();
+                if (uri.getRawQuery() != null) {
+                    for (String pair : uri.getRawQuery().split("&")) {
+                        String[] kv = pair.split("=", 2);
+                        if ("key".equals(kv[0])) {
+                            keys.add(dec(kv[1]));
+                        }
+                    }
+                }
+                ObjectNode doc = mapper.createObjectNode();
+                backend.getConfiguration(dec(parts[1]), keys)
+                        .forEach((k, v) -> doc.putObject(k).put("value", v).put("version", "1"));
+                respond(exchange, 200, mapper.writeValueAsBytes(doc), "application/json");
             }
             default -> error(exchange, 404, "ERR_NOT_FOUND", "no route " + uri.getRawPath());
         }

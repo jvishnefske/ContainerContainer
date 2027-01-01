@@ -2,6 +2,7 @@
 {{- fail "replicas must be 1: embedded access is single node" }}
 {{- end }}
 {{- $javaOptions := include "containercontainer.javaOptions" . }}
+{{- $daprEnv := include "containercontainer.daprEnv" . }}
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -58,7 +59,7 @@ spec:
             - name: http
               containerPort: 8081
               protocol: TCP
-          {{- if or .Values.initialAdmin.tokenSecret.name .Values.initialAdmin.temporaryPasswordSecret.name .Values.masterKeySecret.name $javaOptions .Values.extraEnv }}
+          {{- if or .Values.initialAdmin.tokenSecret.name .Values.initialAdmin.temporaryPasswordSecret.name .Values.masterKeySecret.name $javaOptions $daprEnv .Values.extraEnv }}
           env:
             {{- if .Values.initialAdmin.tokenSecret.name }}
             - name: INITIAL_ADMIN_TOKEN_FILE
@@ -80,6 +81,9 @@ spec:
             {{- with $javaOptions }}
             - name: JAVA_OPTIONS
               value: {{ . | quote }}
+            {{- end }}
+            {{- with $daprEnv }}
+            {{- . | nindent 12 }}
             {{- end }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}

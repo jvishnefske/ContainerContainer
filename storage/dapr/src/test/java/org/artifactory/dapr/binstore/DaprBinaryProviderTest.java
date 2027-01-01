@@ -29,6 +29,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -424,6 +425,16 @@ class DaprBinaryProviderTest {
         public void publish(String pubsub, String topic, byte[] body, String contentType,
                             Map<String, String> metadata) {
             delegate.publish(pubsub, topic, body, contentType, metadata);
+        }
+
+        @Override
+        public Map<String, String> getSecret(String store, String name) {
+            return delegate.getSecret(store, name);
+        }
+
+        @Override
+        public Map<String, String> getConfiguration(String store, Collection<String> keys) {
+            return delegate.getConfiguration(store, keys);
         }
 
         @Override
