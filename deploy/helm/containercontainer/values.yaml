@@ -122,6 +122,11 @@ dapr:
   # Publish UEM v2 events to this pub/sub component (sets artifactory.uemv2.publisher.enabled=true,
   # artifactory.uemv2.publisher.transport=dapr and artifactory.uemv2.dapr.pubsub in JAVA_OPTIONS). Empty: off.
   eventsPubsub: ""
+  # Relay the node_events and storage_events tables to this pub/sub component (sets
+  # artifactory.dapr.eventRelay.enabled=true and its pubsub/statestore in JAVA_OPTIONS). Empty: off.
+  eventRelayPubsub: ""
+  # The state store holding the relay cursors (outbox-relay-node_events, outbox-relay-storage_events).
+  eventRelayStatestore: statestore
 
 podAnnotations: {}
 podLabels: {}
