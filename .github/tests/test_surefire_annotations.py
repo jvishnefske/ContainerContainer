@@ -52,7 +52,8 @@ def test_failures_cuts_long_messages(tmp_path):
     body = (f'<testsuite><testcase classname="C" name="n"><failure message="{long}" type="T"/></testcase>'
             "</testsuite>")
     ((_, _, message),) = sa.failures(write_report(tmp_path / "r", body=body))
-    assert len(message) == 500 and message.startswith("T: xxx")
+    assert len(message) == 500
+    assert message.startswith("T: xxx")
 
 
 def test_main_prints_one_annotation_per_case_and_a_count(tmp_path, capsys):
@@ -72,7 +73,9 @@ def test_main_stops_annotating_at_the_limit(tmp_path, capsys, monkeypatch):
     reports = write_report(tmp_path / "surefire-reports")
     assert sa.main(["surefire_annotations.py", str(reports)]) == 0
     out = capsys.readouterr().out.splitlines()
-    assert len(out) == 2 and out[0].startswith("::error title=failure ") and out[1].startswith("::notice::3 ")
+    assert len(out) == 2
+    assert out[0].startswith("::error title=failure ")
+    assert out[1].startswith("::notice::3 ")
 
 
 def test_main_reports_a_missing_report_directory_without_failing(tmp_path, capsys):
