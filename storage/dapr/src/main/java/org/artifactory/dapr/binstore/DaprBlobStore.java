@@ -564,12 +564,18 @@ public final class DaprBlobStore {
             return skipped;
         }
 
+        /**
+         * The bytes left in the chunk holding the read position, fetching that chunk first if needed: Artifactory
+         * calls {@code available()} to load a ranged stream and takes 0 to mean "not ranged" (it then skips the
+         * range start itself, past the end of the ranged content).
+         */
         @Override
-        public int available() {
-            if (current == null || index != (int) (position / manifest.chunkSize())) {
+        public int available() throws IOException {
+            if (position >= end) {
                 return 0;
             }
-            return (int) Math.min(current.length - position % manifest.chunkSize(), end - position);
+            int offset = fill();
+            return (int) Math.min(current.length - offset, end - position);
         }
 
         /** Loads the chunk holding {@code position}; returns the position's offset in it. */

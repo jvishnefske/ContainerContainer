@@ -385,6 +385,8 @@ class DaprBinaryProviderTest {
         try (InputStream in = provider.getStream(new BinaryElementRequestImpl(sha1, Map.of("Range", range)))) {
             assertThat(in).isInstanceOf(SkippableInputStream.class);
             assertThat(((SkippableInputStream) in).isRangedStream()).isTrue();
+            // Artifactory (SingleRangeSkipInputStream) only trusts a ranged stream whose available() is positive
+            assertThat(in.available()).isPositive();
             assertThat(in.readAllBytes()).isEqualTo(Arrays.copyOfRange(content, (int) offset, (int) offset + count));
         }
     }
@@ -433,11 +435,12 @@ class DaprBinaryProviderTest {
 
             try (InputStream in = provider.getStream(request(sha1))) {
                 assertThat(in.skip(3L * CHUNK + 7)).isEqualTo(3L * CHUNK + 7);
-                assertThat(in.available()).isZero();
+                assertThat(in.available()).isEqualTo(CHUNK - 7);
                 assertThat(in.read()).isEqualTo(content[3 * CHUNK + 7] & 0xff);
                 assertThat(in.available()).isEqualTo(CHUNK - 8);
                 assertThat(in.skip(-1)).isZero();
                 assertThat(in.skip(10L * CHUNK)).isEqualTo(CHUNK - 8);
+                assertThat(in.available()).isZero();
                 assertThat(in.read()).isEqualTo(-1);
             }
             long gets = server.requests().subList(before, server.requests().size()).stream()
