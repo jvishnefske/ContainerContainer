@@ -190,6 +190,16 @@ verifies byte for byte; the sweep removes a planted orphan through the real (pag
 live binary readable. MinIO is abandoned upstream and marked insecure in nixpkgs; the component is plain S3, so
 the same run applies to any S3 API.
 
+Live server (2027-01-01): the minimal image's Artifactory (`nix build .#oci`, run from the Nix store with its
+launcher) with binarystore.xml `<provider id="dapr" type="dapr">` (keyMetadata `key`, decodeBase64, prefix
+`live/`) and daprd 1.19.3 on the same parity components: starts in about 50 s and logs the provider; a 3 MiB + 5
+deploy writes 4 chunk objects to S3 and one `blob-` record to PostgreSQL; download round trips by SHA-256; with
+`artifactory.cloud.binary.store.range.support.enabled=true` a `Range: bytes=1048570-1048600` answers 206 with the
+right 31 bytes (this run found that Artifactory only trusts a ranged stream whose `available()` is positive before
+the first read); a second deploy of the same content adds no objects; the content survives a JVM restart. The
+storage summary of a non-filesystem chain reads "Filesystem storage is not used", as for the stock S3 providers
+(`getStorageInfo` serves the binary store, not that page).
+
 ## Phases and order
 
 1. **S1 + S2** on Dapr, opt-in (this change).
