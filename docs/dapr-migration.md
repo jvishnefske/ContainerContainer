@@ -31,7 +31,7 @@ caches.
 | S1 | Binary store (artifact content) | binary-store-core providers (`file-system`, `cache-fs`, `blob`, `retry`) chained by `binarystore.xml`; `storage/binaries` | content-addressed by SHA-1, streams of any size | output **binding** (localstorage, S3, Azure Blob, GCS) + **state store** record | **Yes, with chunking** | provider `type="dapr"` (`DaprBinaryProvider`): 1 MiB chunks under a fresh upload id, then an insert-only record `blob-<sha1>` (dedupe); reads stream chunk by chunk; existence from the state store. Registered through `META-INF/binarystore.properties`, so it chains with `cache-fs` like any stock provider | **1 (done)** |
 | S2 | Outbound events, UEM v2 | `UemV2EventDispatcher` -> `UemV2Publisher` (JFBus via `EventPublisher`, no-op in OSS) | fire-and-forget CloudEvents, topic `artifactory.mb_<entityType>` | **pub/sub** | **Yes** | `DaprUemV2Publisher`: structured CloudEvent, same topic names, partition key = subject; `artifactory.uemv2.publisher.transport=dapr` | **1 (done)** |
 | S3 | Outbound events, UEM v1 and repo CUD | `UemV1EventDispatcher`, `RepoCudJfbusEventDispatcher`, `JfbusEventingService.sendEvent`, federation JFBus producer | JFBus messages, JDBC outbox (`jfbus.use.outbox.enabled`, on by default) | **pub/sub** | Yes | a Dapr `JfbusEventingService` transport behind the same switch; the JFBus outbox stays the delivery guarantee when the outbox is on (Dapr's own outbox needs the data in a Dapr state store, not in JDBC tables) | 3 |
-| S4 | Node event log (`node_events`, `node_event_cursor`, `node_events_tmp`, `node_events_errors`) and storage events (`storage_events`) | `EventsDao`, `EventsServiceImpl`, `StorageEventsDao`, `NodeEventsCursorDao`, metadata/replication/GC consumers | ordered, replayable log written in the **same DB transaction** as the node change, consumed by cursors | pub/sub for fan-out | **Partial** | pub/sub is not a log: no replay, at-least-once, order only per partition. Keep the table as the source of truth (it is the transactional outbox) and add a relay that publishes each event to `pubsub` after commit; cursor consumers move to subscriptions only where replay is not needed | 3 |
+| S4 | Node event log (`node_events`, `node_event_cursor`, `node_events_tmp`, `node_events_errors`) and storage events (`storage_events`) | `EventsDao`, `EventsServiceImpl`, `StorageEventsDao`, `NodeEventsCursorDao`, metadata/replication/GC consumers | ordered, replayable log written in the **same DB transaction** as the node change, consumed by cursors | pub/sub for fan-out | **Partial** | pub/sub is not a log: no replay, at-least-once, order only per partition. Keep the table as the source of truth (it is the transactional outbox) and add a relay that publishes each event to `pubsub` after commit; cursor consumers move to subscriptions only where replay is not needed | **3 (relay done)** |
 | S5 | Persistent queues | `queue/services/PersistentQueueImpl`, `PersistentQueueCursorServiceImpl`, reduction behaviours (`EliminateEventBehavior`, `SimilarPathDedupBehavior`, ...) | DB cursors over S4 with batch dedupe | pub/sub + **workflow** | Partial | after S4's relay: consumers as subscriptions on a durable broker (Kafka, NATS JetStream); batch dedupe runs in the consumer; retries/backoff as Dapr resiliency policies | 6 |
 | S6 | In-process async work | `workqueue/WorkQueueImpl`, `AsyncWorkQueueServiceImpl`, `NonBlockingOnWriteQueue`, `@Async` (43) | JVM executors, nothing persisted | none needed | n/a | stays in process: it is not persistence or inter-process messaging. Revisit only for HA fan-out (S12) | - |
 | S7 | KV-shaped tables | `ConfigsDao` (`configs`: name -> blob, optimistic update on `last_modified`), `SystemStatesDao`, `TrustedKeysDao`, `TransparentRepositoryConfigDao`, `NodeMetaInfoDao`, `GridTopologyDao`, `FederatedMirrorsMetadataDao`, `TasksDao`, `WatchesDao` | single-key get/put/delete, optimistic concurrency, few scans | **state store** (etag = optimistic update, transactions for multi-key, TTL) | **Yes** | a `KvStore` seam per DAO with the JDBC implementation as default and a Dapr one (`DaprClient` state calls; etag replaces `last_modified` compare-and-set). `configs` first: it holds the config descriptor, so parity is easy to test end to end | 2 |
@@ -66,6 +66,48 @@ Known limits of the phase 1 binary provider, for phase 2: no range reads (a rang
 chunk), no storage statistics (`getStorageInfo` is unbounded), no file listing for the binary store's
 consistency tools, and orphan chunks are possible if the process dies between the chunk writes and the record
 insert (the record is never written, so content is never served incomplete; a sweep is phase 2).
+
+## S4: node and storage event relay
+
+The tables stay the transactional outbox and the source of truth; nothing writes to them differently and every
+cursor consumer (replication, metadata, GC queues, `node_event_cursor`) keeps reading them. A relay per table reads
+committed rows after its cursor, publishes each as a structured CloudEvent, and then saves the cursor in the Dapr
+state store, so delivery is at least once, in id order, after commit.
+
+- `storage/dapr`: `org.artifactory.dapr.relay.OutboxRelay` (cursor `outbox-relay-<name>` as `{"eventId":N}` in the
+  state store, batches, settle time, scheduled runs) over an `OutboxSource`.
+- `backend/core` `org.artifactory.event.relay`: `NodeEventsOutboxSource` (reads through `EventsService`, the same
+  reads the log's consumers use) and `StorageEventsOutboxSource` (reads `StorageEventsDao` without the GC delay
+  filter), wired by `DaprEventRelayConfiguration`.
+- Switch: `artifactory.dapr.eventRelay.enabled=true` (off by default); per table
+  `artifactory.dapr.eventRelay.nodeEvents.enabled` / `.storageEvents.enabled`; other properties in
+  `DaprEventRelayConfiguration`'s Javadoc. Helm: `dapr.eventRelayPubsub` (with `dapr.enabled`) and
+  `dapr.eventRelayStatestore` (default `statestore`).
+
+| Table | Topic | CloudEvent `id` / `type` / `subject` | Partition key |
+|---|---|---|---|
+| `node_events` | `artifactory.node_events` | `node_events-<eventId>` / `artifactory.node.<create,update,delete,props,...>` / node path | repository key |
+| `storage_events` | `artifactory.storage_events` | `storage_events-<eventId>` / `artifactory.storage.<type>` / `sha1/<sha1>` | SHA-1 |
+
+Every event carries the `sequence` extension (the row's event id); `data` holds the row's columns. Subscribers
+dedupe on `id`: a crash or publish failure between publishing and saving the cursor republishes from the last saved
+cursor.
+
+Ordering and loss, from how the code writes and consumes the tables:
+
+- `node_events` gets its ids in the shift from `node_events_tmp`, which runs under a cluster lock in one
+  transaction, so ids commit in order and polling by id misses nothing. A new relay starts after the newest event
+  (`startFrom=latest`, default) or at the oldest retained one (`earliest`). A relay stopped for longer than the
+  event log's retention (`EventsLogCleanUpService`) does not see the rows deleted meanwhile.
+- `storage_events` takes ids from a sequence at insert time, so transactions can commit out of id order; rows
+  younger than `storageEvents.settleMillis` (5 s) wait for the next pass. The GC consumer deletes a row only after
+  `gc.eventsCleanup.delayMillis` (20 min by default) and after handling it, so the relay, polling every 2 s, sees each
+  row first unless it is stopped for longer than that delay. The table holds only pending GC work, so a new relay
+  reads all of it.
+- One relay per table across the deployment: the cursor is last-write-wins. The fork runs single node (S14).
+
+Default flip (after parity): the relay changes no existing behaviour, so parity is the consumers' side; each
+cursor consumer moves to a subscription only where it needs no replay (S5).
 
 ## Phases and order
 

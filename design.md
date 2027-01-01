@@ -1222,6 +1222,15 @@ daprd 1.19.3 behaviour the design relies on. The fork talks to the sidecar over 
       Evidence: `checks.helm-chart` (default render has no Dapr, the Dapr render has the annotations and the
       system properties, `dapr.eventsPubsub` without `dapr.enabled` fails); CI job `dapr` runs D1 to D3 against
       daprd 1.19.3 (sha256-pinned) and enforces the module's line coverage floor.
+- [x] D6. Node and storage event relay (S4): with `artifactory.dapr.eventRelay.enabled=true` (Helm:
+      `dapr.eventRelayPubsub`) the committed rows of `node_events` and `storage_events` are published to Dapr
+      pub/sub as CloudEvents (`artifactory.node_events`, `artifactory.storage_events`), in id order, at least once,
+      with stable ids, by an `OutboxRelay` that keeps its cursor in the Dapr state store. The tables stay the source
+      of truth and their cursor consumers are unchanged. Off by default.
+      Evidence: `OutboxRelayTest` (9: batches, resume, start from latest, settle time, publish and cursor-save
+      failures, scheduling), `EventTableRelayTest` (5, the two table sources), `DaprEventRelayConfigurationTest`
+      (on, storage only, off by default), `checks.helm-chart` (relay properties, refused without `dapr.enabled`);
+      real daprd: `OutboxRelayIT#rowsReachTheSubscriberInOrderAndASecondRelayResumesAfterTheSavedCursor`.
 
 ## Out of scope for the first iteration
 
