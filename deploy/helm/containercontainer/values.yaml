@@ -134,6 +134,11 @@ dapr:
   scheduledJobs: false
   # The application channel daprd calls back on (job triggers), on the pod's loopback.
   appPort: 3001
+  # Publish the JFBus events (UEM v1, repo CUD) to this pub/sub component, through the JDBC outbox (sets
+  # artifactory.jfbus.working.mode=SHADOW, artifactory.async.event.dispatcher.enabled=true,
+  # artifactory.jfbus.transport=dapr and artifactory.jfbus.dapr.pubsub in JAVA_OPTIONS; javaOptions can override
+  # them). Empty: off.
+  jfbusPubsub: ""
 
 podAnnotations: {}
 podLabels: {}

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpServer;
 import org.artifactory.dapr.pubsub.CloudEvent;
 import org.artifactory.dapr.pubsub.DaprEventPublisher;
+import org.artifactory.dapr.pubsub.RawCloudEvent;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -132,6 +133,37 @@ class DaprdIT {
         assertThat(event.get("dataschema").asText()).isEqualTo("https://schema.example/v1");
         assertThat(event.get("data").get("repoKey").asText()).isEqualTo("libs-release");
         assertThat(event.get("topic").asText()).isEqualTo(TOPIC);
+    }
+
+    @Test
+    void rawCloudEventsReachTheSubscriberWithJsonInlineAndBytesAsBase64() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        DaprEventPublisher publisher = new DaprEventPublisher(client, "pubsub", mapper);
+        byte[] binary = {0, 1, 2, (byte) 0xff};
+
+        publisher.publish(TOPIC, new RawCloudEvent("it-raw-json", "artifactory://jfrt@it", "artifactory.repo.created",
+                "repos/r", null, "2027-01-01T00:00:00Z", "application/json",
+                "{\"repoKey\":\"r\"}".getBytes(StandardCharsets.UTF_8), Map.of("project", "p1")), "repos/r");
+        publisher.publish(TOPIC, new RawCloudEvent("it-raw-bin", "artifactory://jfrt@it", "artifactory.blob",
+                null, null, null, "application/octet-stream", binary, Map.of()), null);
+
+        Map<String, JsonNode> byId = new java.util.HashMap<>();
+        for (int i = 0; i < 4 && byId.size() < 2; i++) {
+            byte[] delivered = RECEIVED.poll(15, TimeUnit.SECONDS);
+            assertThat(delivered).as("events delivered to the subscriber").isNotNull();
+            JsonNode event = mapper.readTree(delivered);
+            if (event.get("id").asText().startsWith("it-raw-")) {
+                byId.put(event.get("id").asText(), event);
+            }
+        }
+        JsonNode json = byId.get("it-raw-json");
+        assertThat(json.get("data").get("repoKey").asText()).isEqualTo("r");
+        assertThat(json.get("project").asText()).isEqualTo("p1");
+        assertThat(json.get("time").asText()).isEqualTo("2027-01-01T00:00:00Z");
+        assertThat(json.get("datacontenttype").asText()).isEqualTo("application/json");
+        JsonNode bin = byId.get("it-raw-bin");
+        assertThat(java.util.Base64.getDecoder().decode(bin.get("data_base64").asText())).isEqualTo(binary);
+        assertThat(bin.get("datacontenttype").asText()).isEqualTo("application/octet-stream");
     }
 
     @Test
