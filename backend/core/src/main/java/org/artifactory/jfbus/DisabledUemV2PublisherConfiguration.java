@@ -11,7 +11,8 @@ import org.springframework.context.annotation.Configuration;
  * context refresh; see {@link UemV2PublisherConfiguration} for details.
  */
 @Configuration
-@ConditionalOnExpression("!(" + UemV2PublisherConfiguration.ENABLED_EXPRESSION + ")")
+@ConditionalOnExpression("!(" + UemV2PublisherConfiguration.ENABLED_EXPRESSION + ") && !("
+        + DaprUemV2PublisherConfiguration.ENABLED_EXPRESSION + ")")
 public class DisabledUemV2PublisherConfiguration {
 
     @Bean

@@ -1,0 +1,11 @@
+# Binary records of the dapr binary provider (binarystore.xml <stateStore>). Self-hosted, no external service.
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: statestore
+spec:
+  type: state.sqlite
+  version: v1
+  metadata:
+    - name: connectionString
+      value: "/var/opt/jfrog/artifactory/data/dapr/state.db"

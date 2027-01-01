@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ~ ContainerContainer: Dapr building-block adapters for the Artifactory OSS fork (AGPL-3.0).
+  ~
+  ~ A fork-only jar (not an artifactory-*-<version>.jar), so the overlay adds it next to the stock jars instead of
+  ~ replacing one. It talks to the Dapr sidecar over the sidecar's HTTP API with the JDK HTTP client and Jackson,
+  ~ which the WAR already ships, so it brings no new runtime dependency (see docs/dapr-migration.md, spike 001).
+  -->
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>org.artifactory</groupId>
+        <artifactId>artifactory-storage-parent</artifactId>
+        <version>7.161.15</version>
+    </parent>
+
+    <artifactId>containercontainer-dapr</artifactId>
+    <name>ContainerContainer Dapr adapters</name>
+
+    <properties>
+        <!-- Line coverage floor of this module's unit tests (jacoco:check in the dapr-it profile, see ci.yml).
+             Ratchet it up when coverage rises; never lower it to get a green build. -->
+        <dapr.coverage.line.minimum>0.97</dapr.coverage.line.minimum>
+        <dapr.jacoco.version>0.8.14</dapr.jacoco.version>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+        </dependency>
+        <!-- The WAR already ships binary-store-core; the provider only plugs into it. -->
+        <dependency>
+            <groupId>org.jfrog.storage</groupId>
+            <artifactId>binary-store-core</artifactId>
+            <scope>provided</scope>
+        </dependency>
+    </dependencies>
+
+    <profiles>
+        <!-- mvn -pl storage/dapr verify -Pdapr-it -Ddaprd.path=/path/to/daprd
+             Runs the unit tests with coverage, enforces the line coverage floor, then the *IT tests against a real
+             daprd (self-hosted, no Docker) with local components only. A missing daprd fails the build. -->
+        <profile>
+            <id>dapr-it</id>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.jacoco</groupId>
+                        <artifactId>jacoco-maven-plugin</artifactId>
+                        <version>${dapr.jacoco.version}</version>
+                        <executions>
+                            <execution>
+                                <id>prepare-agent</id>
+                                <goals>
+                                    <goal>prepare-agent</goal>
+                                </goals>
+                            </execution>
+                            <execution>
+                                <id>report</id>
+                                <phase>test</phase>
+                                <goals>
+                                    <goal>report</goal>
+                                </goals>
+                            </execution>
+                            <execution>
+                                <id>check</id>
+                                <phase>test</phase>
+                                <goals>
+                                    <goal>check</goal>
+                                </goals>
+                                <configuration>
+                                    <rules>
+                                        <rule>
+                                            <element>BUNDLE</element>
+                                            <limits>
+                                                <limit>
+                                                    <counter>LINE</counter>
+                                                    <value>COVEREDRATIO</value>
+                                                    <minimum>${dapr.coverage.line.minimum}</minimum>
+                                                </limit>
+                                            </limits>
+                                        </rule>
+                                    </rules>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-surefire-plugin</artifactId>
+                        <configuration>
+                            <argLine>@{argLine} -Xmx1024m -Dforknumber=${surefire.forkNumber}</argLine>
+                        </configuration>
+                        <executions>
+                            <execution>
+                                <id>daprd-integration</id>
+                                <phase>integration-test</phase>
+                                <goals>
+                                    <goal>test</goal>
+                                </goals>
+                                <configuration>
+                                    <includes>
+                                        <include>**/*IT.java</include>
+                                    </includes>
+                                    <!-- one daprd per test class; keep them sequential -->
+                                    <forkCount>1</forkCount>
+                                    <parallel>none</parallel>
+                                    <reportsDirectory>${project.build.directory}/daprd-it-reports</reportsDirectory>
+                                    <systemPropertyVariables>
+                                        <daprd.path>${daprd.path}</daprd.path>
+                                    </systemPropertyVariables>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
+</project>

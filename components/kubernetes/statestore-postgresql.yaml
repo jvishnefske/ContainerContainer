@@ -1,0 +1,17 @@
+# Example: binary records in PostgreSQL. The connection string comes from the Secret dapr-postgresql (key: dsn).
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: statestore
+spec:
+  type: state.postgresql
+  version: v2
+  metadata:
+    - name: connectionString
+      secretKeyRef:
+        name: dapr-postgresql
+        key: dsn
+    - name: tablePrefix
+      value: "cc_"
+auth:
+  secretStore: kubernetes

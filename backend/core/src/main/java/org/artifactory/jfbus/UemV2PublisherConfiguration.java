@@ -22,8 +22,11 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnExpression(UemV2PublisherConfiguration.ENABLED_EXPRESSION)
 public class UemV2PublisherConfiguration {
 
+    // The JFBus transport; the default unless artifactory.uemv2.publisher.transport=dapr
+    // (DaprUemV2PublisherConfiguration) selects Dapr pub/sub instead.
     static final String ENABLED_EXPRESSION =
-            "'${artifactory.jfbus.working.mode:OFF}' != 'OFF' && ${artifactory.uemv2.publisher.enabled:false}";
+            "'${artifactory.jfbus.working.mode:OFF}' != 'OFF' && ${artifactory.uemv2.publisher.enabled:false}"
+                    + " && !(" + DaprUemV2PublisherConfiguration.DAPR_TRANSPORT + ")";
 
     @Bean
     public EventPublisher uemV2EventPublisher(EventingFacade eventingFacade) {

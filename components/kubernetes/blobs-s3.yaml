@@ -1,0 +1,27 @@
+# Example: binary content in S3 (or any S3-compatible store). binarystore.xml must then set
+#   <keyMetadata>key</keyMetadata> and <createMetadata>decodeBase64=true</createMetadata>
+# Credentials come from the Secret dapr-s3 (keys: accessKey, secretKey).
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: blobs
+spec:
+  type: bindings.aws.s3
+  version: v1
+  metadata:
+    - name: bucket
+      value: "containercontainer-binaries"
+    - name: region
+      value: "us-east-1"
+    - name: accessKey
+      secretKeyRef:
+        name: dapr-s3
+        key: accessKey
+    - name: secretKey
+      secretKeyRef:
+        name: dapr-s3
+        key: secretKey
+    - name: decodeBase64
+      value: "true"
+auth:
+  secretStore: kubernetes

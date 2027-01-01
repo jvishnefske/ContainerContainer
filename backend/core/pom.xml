@@ -217,6 +217,12 @@
             <groupId>org.artifactory.sh</groupId>
             <artifactId>storage-handler-gc</artifactId>
         </dependency>
+        <!-- Fork: Dapr building blocks (the dapr binary provider, UEM v2 over Dapr pub/sub) -->
+        <dependency>
+            <groupId>org.artifactory</groupId>
+            <artifactId>containercontainer-dapr</artifactId>
+            <version>${project.version}</version>
+        </dependency>
 
         <dependency>
             <groupId>org.artifactory</groupId>

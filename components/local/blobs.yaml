@@ -1,0 +1,11 @@
+# Binary content of the dapr binary provider (binarystore.xml <binding>), as files named by the fileName metadata.
+apiVersion: dapr.io/v1alpha1
+kind: Component
+metadata:
+  name: blobs
+spec:
+  type: bindings.localstorage
+  version: v1
+  metadata:
+    - name: rootPath
+      value: "/var/opt/jfrog/artifactory/data/dapr/blobs"

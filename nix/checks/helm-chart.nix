@@ -5,6 +5,8 @@
 #   - every option set: INITIAL_ADMIN_TOKEN_FILE=/run/secrets/initial-admin/token from a read-only Secret mount,
 #     INITIAL_ADMIN_PASSWORD_FILE from its own read-only mount, the master key from a secretKeyRef, and
 #     -Dartifactory.security.externalAdminGroups in JAVA_OPTIONS;
+#   - dapr.enabled adds the Dapr sidecar annotations (none by default) and dapr.eventsPubsub the UEM v2 over Dapr
+#     system properties; dapr.eventsPubsub without dapr.enabled fails the render;
 #   - replicas other than 1 fail the render;
 #   - values.yaml sets no password, token or key value, and no render contains a Secret or a default credential.
 {
@@ -39,6 +41,21 @@ runCommand "check-helm-chart"
     has default.yaml 'path: /artifactory/api/system/ping'
     has default.yaml 'path: /artifactory/api/v1/system/readiness'
     lacks default.yaml 'INITIAL_ADMIN|JAVA_OPTIONS|secretName'
+    lacks default.yaml 'dapr'
+
+    helm template t chart --set dapr.enabled=true --set dapr.eventsPubsub=pubsub --set dapr.config=tracing \
+      --set-string 'podAnnotations.example\.com/x=y' > dapr.yaml
+    has dapr.yaml 'dapr.io/enabled: "true"'
+    has dapr.yaml 'dapr.io/app-id: "t-containercontainer"'
+    has dapr.yaml 'dapr.io/max-body-size: "4Mi"'
+    has dapr.yaml 'dapr.io/config: "tracing"'
+    has dapr.yaml 'example.com/x: "y"'
+    has dapr.yaml 'value: "-Dartifactory.uemv2.publisher.enabled=true -Dartifactory.uemv2.publisher.transport=dapr -Dartifactory.uemv2.dapr.pubsub=pubsub"'
+    lacks dapr.yaml 'dapr.io/app-port'
+    if helm template t chart --set dapr.eventsPubsub=pubsub > /dev/null 2> dapr.err; then
+      fail "dapr.eventsPubsub rendered without dapr.enabled"
+    fi
+    has dapr.err 'dapr.eventsPubsub needs dapr.enabled=true'
 
     helm template t chart \
       --set initialAdmin.tokenSecret.name=setup-token \
