@@ -14,6 +14,7 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
@@ -123,8 +124,65 @@ public final class FakeDaprdServer implements AutoCloseable {
                         exchange.getRequestHeaders().getFirst("Content-Type"), metadata);
                 respond(exchange, 204, new byte[0], null);
             }
+            case "jobs" -> jobs(exchange, method, dec(parts[1]), body);
             default -> error(exchange, 404, "ERR_NOT_FOUND", "no route " + uri.getRawPath());
         }
+    }
+
+    private void jobs(HttpExchange exchange, String method, String name, byte[] body) throws IOException {
+        switch (method) {
+            case "POST" -> {
+                JsonNode job = mapper.readTree(body);
+                DaprJob parsed;
+                try {
+                    parsed = new DaprJob(text(job, "schedule"), text(job, "dueTime"),
+                            job.hasNonNull("repeats") ? job.get("repeats").asInt() : null, text(job, "ttl"),
+                            job.has("data") ? job.get("data").toString() : null);
+                } catch (IllegalArgumentException e) {
+                    error(exchange, 500, "DAPR_SCHEDULER_SCHEDULE_JOB", "job failed validation: " + e.getMessage());
+                    return;
+                }
+                backend.scheduleJob(name, parsed, job.path("overwrite").asBoolean());
+                respond(exchange, 204, new byte[0], null);
+            }
+            case "GET" -> {
+                Optional<DaprJob> job = backend.getJob(name);
+                if (job.isEmpty()) {
+                    // what daprd 1.19.3 answers for an unknown job: 500, not 404
+                    error(exchange, 500, "DAPR_SCHEDULER_GET_JOB", "failed to get job due to: rpc error: code = "
+                            + "NotFound desc = job not found: " + name);
+                    return;
+                }
+                ObjectNode doc = mapper.createObjectNode().put("name", name);
+                DaprJob j = job.get();
+                if (j.schedule() != null) {
+                    doc.put("schedule", j.schedule());
+                }
+                if (j.dueTime() != null) {
+                    doc.put("dueTime", j.dueTime());
+                }
+                if (j.repeats() != null) {
+                    doc.put("repeats", j.repeats());
+                }
+                if (j.ttl() != null) {
+                    doc.put("ttl", j.ttl());
+                }
+                if (j.dataJson() != null) {
+                    doc.putObject("data").put("@type", "type.googleapis.com/google.protobuf.Value")
+                            .set("value", mapper.readTree(j.dataJson()));
+                }
+                respond(exchange, 200, mapper.writeValueAsBytes(doc), "application/json");
+            }
+            case "DELETE" -> {
+                backend.deleteJob(name);
+                respond(exchange, 204, new byte[0], null);
+            }
+            default -> error(exchange, 405, "ERR_METHOD", method);
+        }
+    }
+
+    private static String text(JsonNode node, String field) {
+        return node.hasNonNull(field) ? node.get(field).asText() : null;
     }
 
     private void state(HttpExchange exchange, String method, String[] parts, byte[] body) throws IOException {
@@ -143,11 +201,13 @@ public final class FakeDaprdServer implements AutoCloseable {
             case "POST" -> {
                 for (JsonNode item : mapper.readTree(body)) {
                     String value = mapper.writeValueAsString(item.get("value"));
-                    if ("first-write".equals(item.path("options").path("concurrency").asText())
-                            && !item.hasNonNull("etag")) {
+                    String etag = item.hasNonNull("etag") ? item.get("etag").asText() : null;
+                    JsonNode ttl = item.path("metadata").path("ttlInSeconds");
+                    if ("first-write".equals(item.path("options").path("concurrency").asText()) && etag == null) {
                         backend.insertState(store, item.get("key").asText(), value);
                     } else {
-                        backend.saveState(store, item.get("key").asText(), value);
+                        backend.saveState(store, item.get("key").asText(), value, etag,
+                                ttl.isMissingNode() ? null : Duration.ofSeconds(Long.parseLong(ttl.asText())));
                     }
                 }
                 respond(exchange, 204, new byte[0], null);

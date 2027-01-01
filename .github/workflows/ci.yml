@@ -94,8 +94,8 @@ jobs:
           retention-days: 7
 
   # The Dapr module (storage/dapr): unit tests with the module's line coverage floor (jacoco:check), then the *IT
-  # tests against a real, pinned daprd (self-hosted, no Docker; local components only: sqlite, localstorage,
-  # in-memory pub/sub). See docs/dapr-migration.md.
+  # tests against a real, pinned daprd and Dapr scheduler (self-hosted, no Docker; local components only: sqlite,
+  # localstorage, in-memory pub/sub). See docs/dapr-migration.md.
   dapr:
     needs: build
     runs-on: ubuntu-latest
@@ -103,6 +103,7 @@ jobs:
     env:
       DAPR_VERSION: 1.19.3
       DAPRD_SHA256: 11b76f0f4795f49fab54fdab46c991169068541c610d7c7f9280e39a6dbe3b23
+      SCHEDULER_SHA256: 8f0bbd0f0b95f6f215591d7f704dd07beac96f0491fb1247a7f0e0b7541e7ade
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v6
@@ -126,8 +127,18 @@ jobs:
           echo "${DAPRD_SHA256}  $RUNNER_TEMP/daprd.tgz" | sha256sum -c -
           tar -C "$RUNNER_TEMP/daprd" -xzf "$RUNNER_TEMP/daprd.tgz"
           "$RUNNER_TEMP/daprd/daprd" --version
+      # The jobs API needs the Dapr scheduler service next to daprd (self-hosted: its own process, embedded etcd).
+      - name: Fetch the pinned Dapr scheduler
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/scheduler.tgz" \
+            "https://github.com/dapr/dapr/releases/download/v${DAPR_VERSION}/scheduler_linux_amd64.tar.gz"
+          echo "${SCHEDULER_SHA256}  $RUNNER_TEMP/scheduler.tgz" | sha256sum -c -
+          tar -C "$RUNNER_TEMP/daprd" -xzf "$RUNNER_TEMP/scheduler.tgz"
+          test -x "$RUNNER_TEMP/daprd/scheduler"
       - name: Unit tests, coverage floor and real-daprd integration tests of storage/dapr
-        run: mvn $MAVEN_ARGS verify -pl storage/dapr -Pdapr-it -Ddaprd.path="$RUNNER_TEMP/daprd/daprd"
+        run: >-
+          mvn $MAVEN_ARGS verify -pl storage/dapr -Pdapr-it -Ddaprd.path="$RUNNER_TEMP/daprd/daprd"
+          -Dscheduler.path="$RUNNER_TEMP/daprd/scheduler"
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

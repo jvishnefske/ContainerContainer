@@ -1,6 +1,9 @@
 package org.artifactory.dapr;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -13,18 +16,22 @@ import java.util.function.Consumer;
 /**
  * In-process {@link DaprClient} with the semantics daprd 1.19 showed in spike 001 for state.sqlite,
  * bindings.localstorage and pubsub.in-memory: etag per state version, insert-only first-write, etag-checked deletes,
- * binding objects keyed by one metadata entry ({@code fileName} by default) whose {@code get} of an absent object
- * fails, and synchronous delivery to topic subscribers. For unit tests and for running without a sidecar; nothing is
- * persisted.
+ * compare-and-set saves and expiry (ttl), binding objects keyed by one metadata entry ({@code fileName} by default)
+ * whose {@code get} of an absent object fails, synchronous delivery to topic subscribers, and a job table with the
+ * scheduler's name rules (no trigger delivery: tests call the application channel themselves). For unit tests and
+ * for running without a sidecar; nothing is persisted.
  */
 public final class InMemoryDaprClient implements DaprClient {
 
     private final String bindingKeyMetadata;
     private final Map<String, Map<String, StateEntry>> stores = new ConcurrentHashMap<>();
+    private final Map<String, Instant> expiries = new ConcurrentHashMap<>();
     private final Map<String, Map<String, byte[]>> bindings = new ConcurrentHashMap<>();
     private final List<Message> published = new CopyOnWriteArrayList<>();
     private final Map<String, List<Consumer<Message>>> subscribers = new ConcurrentHashMap<>();
+    private final Map<String, DaprJob> jobs = new ConcurrentHashMap<>();
     private volatile boolean healthy = true;
+    private volatile Clock clock = Clock.systemUTC();
 
     /** A message published through {@link #publish}. */
     public record Message(String pubsub, String topic, byte[] body, String contentType, Map<String, String> metadata) {
@@ -44,17 +51,19 @@ public final class InMemoryDaprClient implements DaprClient {
     }
 
     @Override
-    public Optional<StateEntry> getState(String store, String key) {
+    public synchronized Optional<StateEntry> getState(String store, String key) {
+        expire(store, key);
         return Optional.ofNullable(store(store).get(key));
     }
 
     @Override
     public void saveState(String store, String key, String valueJson) {
-        store(store).put(key, new StateEntry(key, valueJson, newEtag()));
+        saveState(store, key, valueJson, null, null);
     }
 
     @Override
-    public void insertState(String store, String key, String valueJson) {
+    public synchronized void insertState(String store, String key, String valueJson) {
+        expire(store, key);
         StateEntry previous = store(store).putIfAbsent(key, new StateEntry(key, valueJson, newEtag()));
         if (previous != null) {
             throw new DaprEtagMismatchException("possible etag mismatch: " + key + " exists", "ERR_STATE_SAVE");
@@ -62,19 +71,33 @@ public final class InMemoryDaprClient implements DaprClient {
     }
 
     @Override
-    public void deleteState(String store, String key, String etag) {
+    public synchronized void saveState(String store, String key, String valueJson, String etag, Duration ttl) {
+        expire(store, key);
         Map<String, StateEntry> entries = store(store);
-        if (etag == null) {
-            entries.remove(key);
-            return;
+        if (etag != null) {
+            StateEntry current = entries.get(key);
+            if (current == null || !current.etag().equals(etag)) {
+                throw new DaprEtagMismatchException("possible etag mismatch saving " + key, "ERR_STATE_SAVE");
+            }
         }
+        entries.put(key, new StateEntry(key, valueJson, newEtag()));
+        if (ttl == null) {
+            expiries.remove(store + "/" + key);
+        } else {
+            expiries.put(store + "/" + key, clock.instant().plusSeconds(HttpDaprClient.ttlSeconds(ttl)));
+        }
+    }
+
+    @Override
+    public synchronized void deleteState(String store, String key, String etag) {
+        expire(store, key);
+        Map<String, StateEntry> entries = store(store);
         StateEntry current = entries.get(key);
-        if (current == null) {
-            return;
-        }
-        if (!current.etag().equals(etag) || !entries.remove(key, current)) {
+        if (etag != null && current != null && !current.etag().equals(etag)) {
             throw new DaprEtagMismatchException("possible etag mismatch deleting " + key, "ERR_STATE_DELETE");
         }
+        entries.remove(key);
+        expiries.remove(store + "/" + key);
     }
 
     @Override
@@ -116,6 +139,26 @@ public final class InMemoryDaprClient implements DaprClient {
     }
 
     @Override
+    public void scheduleJob(String name, DaprJob job, boolean overwrite) {
+        if (overwrite) {
+            jobs.put(name, job);
+        } else if (jobs.putIfAbsent(name, job) != null) {
+            throw new DaprJobExistsException("failed to schedule job due to: rpc error: code = AlreadyExists desc = "
+                    + "job already exists: " + name, "DAPR_SCHEDULER_SCHEDULE_JOB");
+        }
+    }
+
+    @Override
+    public Optional<DaprJob> getJob(String name) {
+        return Optional.ofNullable(jobs.get(name));
+    }
+
+    @Override
+    public void deleteJob(String name) {
+        jobs.remove(name);
+    }
+
+    @Override
     public boolean isHealthy() {
         return healthy;
     }
@@ -135,9 +178,22 @@ public final class InMemoryDaprClient implements DaprClient {
         return new ArrayList<>(bindings.getOrDefault(binding, Map.of()).keySet());
     }
 
-    /** The keys currently stored in {@code store}. */
-    public List<String> stateKeys(String store) {
-        return new ArrayList<>(stores.getOrDefault(store, Map.of()).keySet());
+    /** The keys currently stored in {@code store} (expired entries excluded). */
+    public synchronized List<String> stateKeys(String store) {
+        for (String key : new ArrayList<>(store(store).keySet())) {
+            expire(store, key);
+        }
+        return new ArrayList<>(store(store).keySet());
+    }
+
+    /** The jobs currently scheduled, by name. */
+    public Map<String, DaprJob> jobs() {
+        return Map.copyOf(jobs);
+    }
+
+    /** The clock that decides state expiry (ttl); the system clock by default. */
+    public void setClock(Clock clock) {
+        this.clock = clock;
     }
 
     public void setHealthy(boolean healthy) {
@@ -146,6 +202,14 @@ public final class InMemoryDaprClient implements DaprClient {
 
     private Map<String, StateEntry> store(String store) {
         return stores.computeIfAbsent(store, s -> new ConcurrentHashMap<>());
+    }
+
+    private void expire(String store, String key) {
+        Instant expiry = expiries.get(store + "/" + key);
+        if (expiry != null && !clock.instant().isBefore(expiry)) {
+            store(store).remove(key);
+            expiries.remove(store + "/" + key);
+        }
     }
 
     private String requireName(String binding, String name) {

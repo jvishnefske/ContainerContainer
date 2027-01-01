@@ -38,6 +38,16 @@ public final class Daprd implements AutoCloseable {
      * @param appPort the port of the test's application (subscriptions), or 0 for none
      */
     public static Daprd start(int appPort) throws IOException, InterruptedException {
+        return start(appPort, null);
+    }
+
+    /**
+     * Starts daprd connected to a Dapr scheduler (the jobs API) and waits until its components are up.
+     *
+     * @param appPort   the port of the test's application (subscriptions, job triggers), or 0 for none
+     * @param scheduler the scheduler's {@code host:port}, or null for none
+     */
+    public static Daprd start(int appPort, String scheduler) throws IOException, InterruptedException {
         String binary = System.getProperty("daprd.path", "");
         if (binary.isBlank() || !Files.isExecutable(Path.of(binary))) {
             throw new IllegalStateException("daprd.path must name the daprd binary (got '" + binary
@@ -62,6 +72,9 @@ public final class Daprd implements AutoCloseable {
                 Integer.toString(freePort()), "--enable-metrics=false", "--log-level", "info"));
         if (appPort > 0) {
             command.addAll(List.of("--app-port", Integer.toString(appPort), "--app-protocol", "http"));
+        }
+        if (scheduler != null) {
+            command.addAll(List.of("--scheduler-host-address", scheduler));
         }
         Path log = dir.resolve("daprd.log");
         Process process = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile()).start();

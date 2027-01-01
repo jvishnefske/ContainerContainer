@@ -6,8 +6,8 @@
 #     INITIAL_ADMIN_PASSWORD_FILE from its own read-only mount, the master key from a secretKeyRef, and
 #     -Dartifactory.security.externalAdminGroups in JAVA_OPTIONS;
 #   - dapr.enabled adds the Dapr sidecar annotations (none by default) and dapr.eventsPubsub the UEM v2 over Dapr
-#     system properties, dapr.eventRelayPubsub the event table relay's; either without dapr.enabled fails the
-#     render;
+#     system properties, dapr.eventRelayPubsub the event table relay's, dapr.scheduledJobs the Dapr scheduler
+#     system properties and dapr.io/app-port; any of them without dapr.enabled fails the render;
 #   - replicas other than 1 fail the render;
 #   - values.yaml sets no password, token or key value, and no render contains a Secret or a default credential.
 {
@@ -65,6 +65,15 @@ runCommand "check-helm-chart"
       fail "dapr.eventRelayPubsub rendered without dapr.enabled"
     fi
     has relay.err 'dapr.eventRelayPubsub needs dapr.enabled=true'
+
+    helm template t chart --set dapr.enabled=true --set dapr.scheduledJobs=true > jobs.yaml
+    has jobs.yaml 'dapr.io/app-port: "3001"'
+    has jobs.yaml 'value: "-Dartifactory.scheduler.transport=dapr -Dartifactory.scheduler.dapr.appPort=3001"'
+    lacks jobs.yaml 'uemv2'
+    if helm template t chart --set dapr.scheduledJobs=true > /dev/null 2> jobs.err; then
+      fail "dapr.scheduledJobs rendered without dapr.enabled"
+    fi
+    has jobs.err 'dapr.scheduledJobs needs dapr.enabled=true'
 
     helm template t chart \
       --set initialAdmin.tokenSecret.name=setup-token \

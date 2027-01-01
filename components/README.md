@@ -12,6 +12,10 @@ contract with the code: `statestore` and `blobs` back the `dapr` binary provider
   pub/sub, with every credential from a Kubernetes Secret (no secret values in this repository). Pair them with the
   Helm chart's `dapr.enabled=true`.
 
+Scheduled jobs (`artifactory.scheduler.transport=dapr`) also need the Dapr scheduler service: on Kubernetes the
+control plane's `dapr-scheduler-server`; self-hosted, the `scheduler` binary of the same Dapr release next to daprd
+(`daprd --scheduler-host-address 127.0.0.1:50006 --app-port 3001`). Workflow checkpoints go to `statestore`.
+
 Limits measured in spike 001 (`spikes/001-dapr-building-blocks`): one sidecar request carries at most
 `--max-body-size` (4 MiB by default; Helm annotation `dapr.io/max-body-size`) and binding data travels base64
 encoded, so the binary provider writes content in 1 MiB chunks (`chunkSize`).

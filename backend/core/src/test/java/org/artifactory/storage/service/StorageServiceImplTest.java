@@ -28,7 +28,10 @@ import org.artifactory.sapi.interceptor.context.DeleteContext;
 import org.artifactory.schedule.Task;
 import org.artifactory.schedule.TaskService;
 import org.artifactory.schedule.TaskUtils;
+import org.artifactory.schedule.dapr.DaprScheduledWorkflows;
 import org.artifactory.sh.acl.ArtifactoryBinaryService;
+import org.artifactory.sh.cleanup.job.BinaryStoreGarbageCollectorJob;
+import org.artifactory.sh.cleanup.job.BinaryStoreTrashCleanupGCJob;
 import org.artifactory.spring.ArtifactoryApplicationContext;
 import org.artifactory.spring.InternalArtifactoryContext;
 import org.artifactory.storage.CacheUnAvailableException;
@@ -58,6 +61,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
@@ -793,6 +797,53 @@ public class StorageServiceImplTest extends ArtifactoryHomeBoundTest {
             assertNotNull(localOnlyArgumentCaptor.getValue());
             assertEquals(expectedCronExpr, localOnlyArgumentCaptor.getValue());
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void gcGoesToDaprWhenTheDaprSeamTakesItAndToQuartzOtherwise(boolean daprTakesIt) {
+        DaprScheduledWorkflows dapr = mock(DaprScheduledWorkflows.class);
+        when(dapr.scheduleCron(StorageServiceImpl.GC_WORKFLOW, "0 0 /4 * * ?", BinaryStoreGarbageCollectorJob.class))
+                .thenReturn(daprTakesIt);
+        when(context.beansForType(DaprScheduledWorkflows.class)).thenReturn(Map.of("dapr", dapr));
+        try (MockedStatic<TaskUtils> taskUtilsMock = mockStatic(TaskUtils.class)) {
+            taskUtilsMock.when(() -> TaskUtils.createCronTask(any(), anyString(), anyString()))
+                    .thenReturn(mock(Task.class));
+            GcConfigDescriptor gcConfigDescriptor = mock(GcConfigDescriptor.class);
+            when(gcConfigDescriptor.getCronExp()).thenReturn("0 0 /4 * * ?");
+
+            new StorageServiceImpl.GcSchedulerHandler(null, null, "ABED").activate(gcConfigDescriptor, false, null);
+
+            taskUtilsMock.verify(() -> TaskUtils.createCronTask(any(), anyString(), anyString()),
+                    times(daprTakesIt ? 0 : 1));
+        }
+    }
+
+    @Test
+    void withoutTheDaprSeamGcStaysOnQuartz() {
+        when(context.beansForType(DaprScheduledWorkflows.class)).thenReturn(Map.of());
+        assertTrue(StorageServiceImpl.daprScheduling().isEmpty());
+        when(context.beansForType(DaprScheduledWorkflows.class)).thenReturn(null);
+        assertTrue(StorageServiceImpl.daprScheduling().isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void trashCleanupGoesToDaprWhenTheDaprSeamTakesIt(boolean daprTakesIt) {
+        setStringSystemProperty(ConstantValues.gcTrashBinariesCleanupEnabled, "true");
+        setStringSystemProperty(ConstantValues.gcTrashBinariesCleanupIntervalSecs, "600");
+        setStringSystemProperty(ConstantValues.gcTrashBinariesCleanupDelaySecs, "30");
+        DaprScheduledWorkflows dapr = mock(DaprScheduledWorkflows.class);
+        when(dapr.scheduleInterval(StorageServiceImpl.TRASH_CLEANUP_WORKFLOW, 600_000L, 30_000L,
+                BinaryStoreTrashCleanupGCJob.class)).thenReturn(daprTakesIt);
+        when(context.beansForType(DaprScheduledWorkflows.class)).thenReturn(Map.of("dapr", dapr));
+        // initStorageService() runs init(), which schedules the trash cleanup
+        initStorageService();
+
+        verify(dapr).scheduleInterval(StorageServiceImpl.TRASH_CLEANUP_WORKFLOW, 600_000L, 30_000L,
+                BinaryStoreTrashCleanupGCJob.class);
+        verify(taskService, times(daprTakesIt ? 0 : 1)).startTask(
+                argThat(task -> task.getType().equals(BinaryStoreTrashCleanupGCJob.class)), eq(false));
     }
 
     private static Stream<Arguments> testGcSchedulerHandlerCron() {

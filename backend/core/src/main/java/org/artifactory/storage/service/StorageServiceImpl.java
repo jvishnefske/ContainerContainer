@@ -63,6 +63,7 @@ import org.artifactory.schedule.QuartzCommand;
 import org.artifactory.schedule.Task;
 import org.artifactory.schedule.TaskService;
 import org.artifactory.schedule.TaskUtils;
+import org.artifactory.schedule.dapr.DaprScheduledWorkflows;
 import org.artifactory.sh.acl.ArtifactoryBinaryService;
 import org.artifactory.sh.cleanup.job.BinaryStoreGarbageCollectorJob;
 import org.artifactory.sh.cleanup.job.BinaryStoreTrashCleanupGCJob;
@@ -144,6 +145,9 @@ public class StorageServiceImpl extends StorageInterceptorAdapter
     public static final String STORAGE_SUMMARY_KEY = "reposStorageSummary";
     public static final String STORAGE_SUMMARY_MAP = "storageSummaryMap";
     private static final Logger log = LoggerFactory.getLogger(StorageServiceImpl.class);
+    /** Fork: the Dapr workflow names of the binaries GC and the trash cleanup GC (Dapr jobs artifactory-...). */
+    static final String GC_WORKFLOW = "binaries-gc";
+    static final String TRASH_CLEANUP_WORKFLOW = "trash-binaries-cleanup-gc";
     private static final List<String> SENSITIVE_PROVIDER_KEYS = Lists.newArrayList("identity", "credential",
             "proxyIdentity", "proxyCredential", "accountName", "accountKey", "kmsCryptoMode");
     private final Random random = new Random();
@@ -557,11 +561,24 @@ public class StorageServiceImpl extends StorageInterceptorAdapter
                 // Need to pick a random value to decrease DB load when run in HA
                 initialDelay = generateRandomDelay(interval);
             }
+            // Fork: with artifactory.scheduler.transport=dapr a Dapr job triggers the cleanup workflow instead
+            long intervalMillis = TimeUnit.SECONDS.toMillis(interval);
+            long delayMillis = TimeUnit.SECONDS.toMillis(initialDelay);
+            if (daprScheduling().map(dapr -> dapr.scheduleInterval(TRASH_CLEANUP_WORKFLOW, intervalMillis,
+                    delayMillis, BinaryStoreTrashCleanupGCJob.class)).orElse(false)) {
+                return;
+            }
             Task task = TaskUtils
                     .createRepeatingTask(BinaryStoreTrashCleanupGCJob.class, TimeUnit.SECONDS.toMillis(interval),
                             TimeUnit.SECONDS.toMillis(initialDelay));
             InternalContextHelper.get().getTaskService().startTask(task, false);
         }
+    }
+
+    /** The Dapr scheduling seam when {@code artifactory.scheduler.transport=dapr}, else empty (Quartz). */
+    static Optional<DaprScheduledWorkflows> daprScheduling() {
+        Map<String, DaprScheduledWorkflows> beans = ContextHelper.get().beansForType(DaprScheduledWorkflows.class);
+        return beans == null ? Optional.empty() : beans.values().stream().findFirst();
     }
 
     private long generateRandomDelay(long interval) {
@@ -1245,14 +1262,14 @@ public class StorageServiceImpl extends StorageInterceptorAdapter
 
         @Override
         public void activate(@Nonnull GcConfigDescriptor descriptor, boolean manual, BasicStatusHolder statusHolder) {
-            Task garbageCollectorTask;
-            if (AolUtils.isAol()) {
-                garbageCollectorTask = TaskUtils.createCronTask(BinaryStoreGarbageCollectorJob.class,
-                        cron, "Binaries Garbage Collector");
-            } else {
-                garbageCollectorTask = TaskUtils.createCronTask(BinaryStoreGarbageCollectorJob.class,
-                        descriptor.getCronExp(), "Binaries Garbage Collector");
+            String cronExp = AolUtils.isAol() ? cron : descriptor.getCronExp();
+            // Fork: with artifactory.scheduler.transport=dapr a Dapr job triggers the GC workflow instead
+            if (daprScheduling().map(dapr -> dapr.scheduleCron(GC_WORKFLOW, cronExp,
+                    BinaryStoreGarbageCollectorJob.class)).orElse(false)) {
+                return;
             }
+            Task garbageCollectorTask = TaskUtils.createCronTask(BinaryStoreGarbageCollectorJob.class, cronExp,
+                    "Binaries Garbage Collector");
             InternalContextHelper.get().getTaskService().startTask(garbageCollectorTask, manual);
         }
 

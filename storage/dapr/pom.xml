@@ -23,7 +23,7 @@
     <properties>
         <!-- Line coverage floor of this module's unit tests (jacoco:check in the dapr-it profile, see ci.yml).
              Ratchet it up when coverage rises; never lower it to get a green build. -->
-        <dapr.coverage.line.minimum>0.97</dapr.coverage.line.minimum>
+        <dapr.coverage.line.minimum>0.98</dapr.coverage.line.minimum>
         <dapr.jacoco.version>0.8.14</dapr.jacoco.version>
     </properties>
 
@@ -45,9 +45,10 @@
     </dependencies>
 
     <profiles>
-        <!-- mvn -pl storage/dapr verify -Pdapr-it -Ddaprd.path=/path/to/daprd
+        <!-- mvn -pl storage/dapr verify -Pdapr-it -Ddaprd.path=/path/to/daprd -Dscheduler.path=/path/to/scheduler
              Runs the unit tests with coverage, enforces the line coverage floor, then the *IT tests against a real
-             daprd (self-hosted, no Docker) with local components only. A missing daprd fails the build. -->
+             daprd and Dapr scheduler (self-hosted, no Docker) with local components only. A missing binary fails
+             the build. -->
         <profile>
             <id>dapr-it</id>
             <build>
@@ -116,6 +117,7 @@
                                     <reportsDirectory>${project.build.directory}/daprd-it-reports</reportsDirectory>
                                     <systemPropertyVariables>
                                         <daprd.path>${daprd.path}</daprd.path>
+                                        <scheduler.path>${scheduler.path}</scheduler.path>
                                     </systemPropertyVariables>
                                 </configuration>
                             </execution>

@@ -1232,6 +1232,39 @@ daprd 1.19.3 behaviour the design relies on. The fork talks to the sidecar over 
       (on, storage only, off by default), `checks.helm-chart` (relay properties, refused without `dapr.enabled`);
       real daprd: `OutboxRelayIT#rowsReachTheSubscriberInOrderAndASecondRelayResumesAfterTheSavedCursor`.
 
+Scheduled jobs (S12) and persistent queues (S5) of `docs/dapr-migration.md`, items named by seam:
+
+- [x] S12.1. Dapr jobs: `DaprClient` schedules, reads and deletes jobs (`/v1.0/jobs`, overwrite, the 409 of a
+      duplicate name as `DaprJobExistsException`, the 500 NotFound of an unknown job as empty); `DaprAppChannel`
+      (a loopback JDK HTTP server, daprd's `--app-port`) delivers `POST /job/<name>` triggers, answering 500 on a
+      handler failure so the scheduler retries; `QuartzCron` translates Quartz crons to the scheduler's six-field
+      cron or refuses what it cannot express (`L`, `W`, `#`, a year).
+      Evidence: `HttpDaprClientJobsTest`, `QuartzCronTest` (29), `DaprAppChannelTest` (7); real scheduler and
+      daprd: `DaprJobsIT#aRecurringJobFiresOnTheChannelUntilDeleted`, `#aFailingTriggerIsRetriedByTheScheduler`,
+      `#translatedQuartzCronsAreAcceptedByTheScheduler`.
+- [x] S12.2. Long maintenance runs as checkpointed workflows (`CheckpointedWorkflows`): one state record per
+      workflow, claimed with an etag compare-and-set, a renewed lease while a step runs, a checkpoint after each
+      step, takeover of a run whose lease expired, FAILED with the step's error. Dapr Workflow proper needs an SDK
+      workflow worker, which the fork keeps out of the WAR. `DaprClient` gains compare-and-set saves and ttl.
+      Evidence: `CheckpointedWorkflowsTest` (14); real:
+      `DaprJobsIT#aJobTriggerRunsTheWorkflowToCompletionInTheStateStore`, `#compareAndSetAndTtlHoldOnSqlite`,
+      `#theSidecarIsUsableBeforeTheApplicationChannelListens`.
+- [x] S12.3. Binaries GC and trash cleanup GC on Dapr: `artifactory.scheduler.transport=dapr`
+      (`DaprSchedulingConfiguration`) makes `StorageServiceImpl` schedule them as Dapr jobs whose trigger runs the
+      unchanged Quartz command through the task service (manual-start checks included); an inexpressible cron or an
+      unreachable sidecar keeps the task on Quartz and deletes any Dapr job left from before. Quartz stays the
+      default; the Helm chart sets it with `dapr.scheduledJobs` (and `dapr.io/app-port`).
+      Evidence: `DaprScheduledWorkflowsTest` (8), `DaprSchedulingConfigurationTest`,
+      `DaprSchedulingDefaultTransportTest`, `StorageServiceImplTest#gcGoesToDaprWhenTheDaprSeamTakesItAndToQuartzOtherwise`,
+      `#trashCleanupGoesToDaprWhenTheDaprSeamTakesIt`, `checks.helm-chart`; CI job `dapr` pins the scheduler too.
+- [x] S5.1. A persistent queue as a bulk subscription (`DedupingQueueConsumer` on
+      `DaprAppChannel#bulkSubscribe`): undecodable entries drop, redelivered CloudEvent ids with a done marker
+      (ttl) are acknowledged without work, the batch goes through the queue's reduction behaviour, a failed batch is
+      redelivered whole. It dedupes on the ids the S4 relay gives node events; moving each queue onto it is its
+      own change.
+      Evidence: `DedupingQueueConsumerTest` (7); real:
+      `DaprJobsIT#aBulkSubscriptionFeedsTheQueueAndRedeliveredIdsAreSkipped`.
+
 ## Out of scope for the first iteration
 
 - Remote and virtual repositories of plugin types (the `HttpRepoFactory` hook
