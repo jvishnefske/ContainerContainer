@@ -3,6 +3,7 @@ package org.artifactory.dapr.relay;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.artifactory.dapr.DaprClient;
 import org.artifactory.dapr.DaprException;
+import org.artifactory.dapr.DaprJob;
 import org.artifactory.dapr.InMemoryDaprClient;
 import org.artifactory.dapr.StateEntry;
 import org.artifactory.dapr.pubsub.CloudEvent;
@@ -276,6 +277,26 @@ class OutboxRelayTest {
                 throw new DaprException("publish refused", 500, "ERR_PUBSUB_PUBLISH_MESSAGE");
             }
             memory.publish(pubsub, topic, body, contentType, metadata);
+        }
+
+        @Override
+        public void saveState(String store, String key, String valueJson, String etag, Duration ttl) {
+            memory.saveState(store, key, valueJson, etag, ttl);
+        }
+
+        @Override
+        public void scheduleJob(String name, DaprJob job, boolean overwrite) {
+            memory.scheduleJob(name, job, overwrite);
+        }
+
+        @Override
+        public Optional<DaprJob> getJob(String name) {
+            return memory.getJob(name);
+        }
+
+        @Override
+        public void deleteJob(String name) {
+            memory.deleteJob(name);
         }
 
         @Override

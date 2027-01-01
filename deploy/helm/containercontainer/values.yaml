@@ -109,7 +109,7 @@ terminationGracePeriodSeconds: 120
 
 # Dapr sidecar (docs/dapr-migration.md). Needs the Dapr control plane in the cluster and the components (see
 # components/kubernetes) in the release's namespace. Off by default: nothing Dapr-related is rendered. The server
-# only calls the sidecar (no subscriptions), so no app port is declared.
+# only calls the sidecar unless scheduledJobs is on, so no app port is declared without it.
 dapr:
   enabled: false
   # Empty: the release's full name.
@@ -127,6 +127,13 @@ dapr:
   eventRelayPubsub: ""
   # The state store holding the relay cursors (outbox-relay-node_events, outbox-relay-storage_events).
   eventRelayStatestore: statestore
+  # Scheduled maintenance (binaries GC, trash cleanup GC) as Dapr jobs and checkpointed workflows instead of Quartz
+  # (sets artifactory.scheduler.transport=dapr and the app channel port in JAVA_OPTIONS, and dapr.io/app-port so the
+  # sidecar can deliver job triggers). Needs the control plane's scheduler service (dapr-scheduler-server) and the
+  # statestore component. Off: Quartz as before.
+  scheduledJobs: false
+  # The application channel daprd calls back on (job triggers), on the pod's loopback.
+  appPort: 3001
 
 podAnnotations: {}
 podLabels: {}

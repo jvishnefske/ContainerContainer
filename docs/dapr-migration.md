@@ -32,14 +32,14 @@ caches.
 | S2 | Outbound events, UEM v2 | `UemV2EventDispatcher` -> `UemV2Publisher` (JFBus via `EventPublisher`, no-op in OSS) | fire-and-forget CloudEvents, topic `artifactory.mb_<entityType>` | **pub/sub** | **Yes** | `DaprUemV2Publisher`: structured CloudEvent, same topic names, partition key = subject; `artifactory.uemv2.publisher.transport=dapr` | **1 (done)** |
 | S3 | Outbound events, UEM v1 and repo CUD | `UemV1EventDispatcher`, `RepoCudJfbusEventDispatcher`, `JfbusEventingService.sendEvent`, federation JFBus producer | JFBus messages, JDBC outbox (`jfbus.use.outbox.enabled`, on by default) | **pub/sub** | Yes | a Dapr `JfbusEventingService` transport behind the same switch; the JFBus outbox stays the delivery guarantee when the outbox is on (Dapr's own outbox needs the data in a Dapr state store, not in JDBC tables) | 3 |
 | S4 | Node event log (`node_events`, `node_event_cursor`, `node_events_tmp`, `node_events_errors`) and storage events (`storage_events`) | `EventsDao`, `EventsServiceImpl`, `StorageEventsDao`, `NodeEventsCursorDao`, metadata/replication/GC consumers | ordered, replayable log written in the **same DB transaction** as the node change, consumed by cursors | pub/sub for fan-out | **Partial** | pub/sub is not a log: no replay, at-least-once, order only per partition. Keep the table as the source of truth (it is the transactional outbox) and add a relay that publishes each event to `pubsub` after commit; cursor consumers move to subscriptions only where replay is not needed | **3 (relay done)** |
-| S5 | Persistent queues | `queue/services/PersistentQueueImpl`, `PersistentQueueCursorServiceImpl`, reduction behaviours (`EliminateEventBehavior`, `SimilarPathDedupBehavior`, ...) | DB cursors over S4 with batch dedupe | pub/sub + **workflow** | Partial | after S4's relay: consumers as subscriptions on a durable broker (Kafka, NATS JetStream); batch dedupe runs in the consumer; retries/backoff as Dapr resiliency policies | 6 |
+| S5 | Persistent queues | `queue/services/PersistentQueueImpl`, `PersistentQueueCursorServiceImpl`, reduction behaviours (`EliminateEventBehavior`, `SimilarPathDedupBehavior`, ...) | DB cursors over S4 with batch dedupe | pub/sub + **workflow** | Partial | after S4's relay: consumers as bulk subscriptions on a durable broker (Kafka, NATS JetStream); batch dedupe runs in the consumer (`DedupingQueueConsumer`: done markers per CloudEvent id, the queue's reduction behaviour per batch); retries/backoff as Dapr resiliency policies | **6 (consumer done; wiring after S4)** |
 | S6 | In-process async work | `workqueue/WorkQueueImpl`, `AsyncWorkQueueServiceImpl`, `NonBlockingOnWriteQueue`, `@Async` (43) | JVM executors, nothing persisted | none needed | n/a | stays in process: it is not persistence or inter-process messaging. Revisit only for HA fan-out (S12) | - |
 | S7 | KV-shaped tables | `ConfigsDao` (`configs`: name -> blob, optimistic update on `last_modified`), `SystemStatesDao`, `TrustedKeysDao`, `TransparentRepositoryConfigDao`, `NodeMetaInfoDao`, `GridTopologyDao`, `FederatedMirrorsMetadataDao`, `TasksDao`, `WatchesDao` | single-key get/put/delete, optimistic concurrency, few scans | **state store** (etag = optimistic update, transactions for multi-key, TTL) | **Yes** | a `KvStore` seam per DAO with the JDBC implementation as default and a Dapr one (`DaprClient` state calls; etag replaces `last_modified` compare-and-set). `configs` first: it holds the config descriptor, so parity is easy to test end to end | 2 |
 | S8 | Relational core: nodes, properties, builds, stats, traffic, policies, bundles | `NodesDao` (44 queries on `nodes`), `PropertiesDao`, `BuildsDao` (14 joins), `ArtifactBundlesDao`, `StatsDao`, AQL (`storage/db/.../aql`, 369 classes) | SQL with joins, aggregates, `FOR UPDATE`, streaming result sets, multi-statement DB transactions, 5 dialects | state store query API (alpha), **bindings.postgresql** (`exec`/`query`) | **No** | The state store is key/value: its query API has no joins, aggregates, locks or cross-key transactions, and AQL compiles to joins over `nodes`, `node_props`, `archive_*` and `build_*`. The PostgreSQL binding runs one statement per call: no transaction spans two calls, no streaming, no batches, no BLOB columns, so it cannot carry the DAO layer either. Design: **the relational core stays on JDBC**; its credentials and connection settings move to a Dapr secret store (S10). A full rewrite onto a document store is a product decision, not a migration step, and is out of scope | 5 (credentials only) |
 | S9 | Schema and migrations | `ddl/schema.sql`, `conversion/<db>/*.sql`, 295 converters, `MigrationStatusDao`, `DbVersionDao` | DDL per dialect | none | No | stays with S8. Dapr state stores create their own tables (`tablePrefix`) | - |
 | S10 | Secrets | `master.key`, DB password in `system.yaml`, binarystore credentials (encrypted with the master key), join/signing keys | files and env | **secret store** (Kubernetes, Vault, local file) | Yes | read through `DaprClient` secrets at startup with the file as fallback; Helm maps Secrets to the Dapr Kubernetes secret store | 5 |
 | S11 | Configuration | `ConstantValues` / `artifactory.system.properties`, config descriptor (in `configs`, see S7) | properties file, restart to apply | **configuration** API (Redis, PostgreSQL, Azure App Config) | Partial | overrides for `ConstantValues` with subscription to changes where a constant is read per call (most are); the descriptor follows S7 | 5 |
-| S12 | Scheduled jobs | Quartz `RAMJobStore` (`META-INF/spring/scheduling.xml`), 86 job classes, `QuartzTaskHistoryDao`, `JobsDao` | in-memory schedules, history in DB | **jobs** API (needs the Dapr scheduler service), **workflow** for long runs (GC, cleanup policies, replication) | Partial | a Quartz trigger source backed by Dapr jobs (durable, fires once per cluster); long tasks as workflows with checkpoints. Self-hosted needs `scheduler` next to daprd | 6 |
+| S12 | Scheduled jobs | Quartz `RAMJobStore` (`META-INF/spring/scheduling.xml`), 86 job classes, `QuartzTaskHistoryDao`, `JobsDao` | in-memory schedules, history in DB | **jobs** API (needs the Dapr scheduler service), **workflow** for long runs (GC, cleanup policies, replication) | Partial | a Quartz trigger source backed by Dapr jobs (durable, fires once per cluster); long tasks as checkpointed workflows on the state store (Dapr Workflow itself needs an SDK worker). Self-hosted needs `scheduler` next to daprd | **6 (GC and trash cleanup done, opt-in)** |
 | S13 | Distributed locks | `LockingProvider` (`jvm` default, `db`, `optimistic`), `LockServiceImpl`, `DbDistributeLocksDao` (`distributed_locks`), `BlockingLockDao` (`FOR UPDATE`) | JVM locks single node; DB locks in HA | **distributed lock** API | Partial | a `dapr` `LockingProviderTypeEnum` value: leases (`expiryInSeconds`) with polling; no blocking wait, no fencing token, no reentrancy, only `lock.redis` (spike 001). Row locks (`FOR UPDATE`) stay in S8. Only matters for HA: the fork is single node (embedded access) | 7 |
 | S14 | HA node messaging | `HaAddon`/`HaCommonAddon` propagation, `artifactory_servers` heartbeat (`ArtifactoryServersDao`) | Pro-only in upstream; OSS refuses replicas > 1 (Helm guard) | **service invocation**, pub/sub, **actors** for singletons | Partial | only if HA becomes a goal: heartbeat in a state store with TTL, propagation over pub/sub, singleton jobs as actors | 7 |
 | S15 | Caches | Guava/Caffeine caches (52 classes), `StorageCacheDao` | in-process, rebuilt on start | state store with TTL | n/a | stay in process (not persistence); a shared cache only with HA (S14) | - |
@@ -109,6 +109,51 @@ Ordering and loss, from how the code writes and consumes the tables:
 Default flip (after parity): the relay changes no existing behaviour, so parity is the consumers' side; each
 cursor consumer moves to a subscription only where it needs no replay (S5).
 
+## Phase 6: scheduled jobs (S12) and persistent queues (S5)
+
+Measured against the 1.19.3 scheduler and daprd (`DaprJobsIT` re-checks each point):
+
+- Jobs: `POST /v1.0/jobs/<name>` (`schedule`, `dueTime`, `repeats`, `ttl`, `data`; `overwrite: true` replaces, a
+  duplicate name without it answers 409 AlreadyExists); `GET` of an unknown job answers **500**
+  `DAPR_SCHEDULER_GET_JOB` (NotFound), not 404; `DELETE` of an unknown job is 204. A trigger is
+  `POST /job/<name>` on the app port with the job's data as the body; a non-2xx answer is retried by the default
+  failure policy (3 more times, 1 s apart). One-shot jobs disappear after firing. Jobs survive a daprd restart (they
+  live in the scheduler's etcd).
+- Cron: exactly six fields, seconds first; `?`, names and steps work; days of the week are 0-6 from Sunday; no `L`,
+  `W`, `#` or year; a Quartz bare `/4` must be written `0/4`. `QuartzCron` translates or refuses.
+- With `--app-port` set, `/v1.0/healthz` answers 500 until the application listens, while
+  `/v1.0/healthz/outbound` answers 204 and state, bindings and pub/sub already work; `HttpDaprClient.isHealthy` uses
+  the outbound check, so the binary provider stays accessible while Artifactory is still starting.
+- Bulk subscriptions work on `pubsub.in-memory` through Dapr's default bulker (one entry per batch there; real
+  batches need a broker with native bulk support such as Kafka); each entry is answered SUCCESS, RETRY or DROP.
+- State: an etag together with first-write concurrency is compare-and-set (stale or absent key: 409);
+  `metadata.ttlInSeconds` expires the entry on `state.sqlite`.
+
+What moved (storage/dapr and backend/core; Quartz stays the default):
+
+- `DaprClient` jobs API, compare-and-set/ttl saves; `DaprAppChannel`, the application channel daprd calls (a JDK
+  HTTP server on loopback, not the servlet container: daprd's fixed root paths would collide with the
+  `/artifactory` context and its filters); `CheckpointedWorkflows`, runs whose state lives in the state store
+  (claim by etag, lease, checkpoint per step, takeover after a crash).
+- `artifactory.scheduler.transport=dapr` (`DaprSchedulingConfiguration`; properties in its Javadoc, app channel
+  port 3001 by default): the binaries GC (the descriptor's cron) and the trash cleanup GC (its interval) become
+  Dapr jobs `artifactory-binaries-gc` and `artifactory-trash-binaries-cleanup-gc`; each trigger runs a workflow
+  whose step starts the unchanged Quartz command through the task service and waits, so the command's conflict
+  rules still apply. A cron Dapr cannot express, or an unreachable sidecar, keeps that task on Quartz (and deletes a
+  Dapr job left from an earlier schedule). Helm: `dapr.scheduledJobs=true` (with `dapr.enabled`) sets the
+  properties and `dapr.io/app-port`; the cluster's control plane provides `dapr-scheduler-server`.
+- Self-hosted: run `scheduler` next to daprd (embedded etcd; `--etcd-data-dir` on persistent storage) and start
+  daprd with `--scheduler-host-address` and `--app-port 3001`.
+- S5: `DedupingQueueConsumer` is the consumer side of a queue as a bulk subscription; it dedupes on the CloudEvent
+  `id` the S4 relay sets (`node_events-<eventId>`). No queue is wired to it yet: each `PersistentQueueImpl` consumer
+  moves onto `artifactory.node_events` in its own change, with a parity check against its DB cursor, and only where
+  it needs no replay (see S4 above).
+
+Not moved, deliberately: the other 84 Quartz job classes (they stay on Quartz until each has a parity check: most
+are short, per-node housekeeping that gains nothing from a cluster-wide durable schedule); GC internals are not split
+into finer workflow steps (the run is one idempotent step today; finer checkpoints need GC itself to expose
+resumable stages).
+
 ## Phases and order
 
 1. **S1 + S2** on Dapr, opt-in (this change).
@@ -119,7 +164,7 @@ cursor consumer moves to a subscription only where it needs no replay (S5).
 4. Flip defaults for S1/S2 once phase 2 parity evidence exists (a separate PR per seam).
 5. **S10, S11, S8 credentials**: secret store and configuration API.
 6. **S12, S5**: scheduled jobs on Dapr jobs/workflow (adds the scheduler service), persistent queues as
-   subscriptions.
+   subscriptions. Done for GC and trash cleanup (opt-in) and the queue consumer; see "Phase 6" above.
 7. **S13, S14**: locks and HA messaging, only if HA becomes a goal.
 
 The relational core (S8, S9) stays on JDBC; that is a deliberate boundary, not a gap left open.

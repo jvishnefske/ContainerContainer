@@ -2,6 +2,7 @@ package org.artifactory.dapr.binstore;
 
 import org.artifactory.dapr.DaprClient;
 import org.artifactory.dapr.DaprException;
+import org.artifactory.dapr.DaprJob;
 import org.artifactory.dapr.FakeDaprdServer;
 import org.artifactory.dapr.InMemoryDaprClient;
 import org.artifactory.dapr.StateEntry;
@@ -29,6 +30,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -424,6 +426,26 @@ class DaprBinaryProviderTest {
         public void publish(String pubsub, String topic, byte[] body, String contentType,
                             Map<String, String> metadata) {
             delegate.publish(pubsub, topic, body, contentType, metadata);
+        }
+
+        @Override
+        public void saveState(String store, String key, String valueJson, String etag, Duration ttl) {
+            delegate.saveState(store, key, valueJson, etag, ttl);
+        }
+
+        @Override
+        public void scheduleJob(String name, DaprJob job, boolean overwrite) {
+            delegate.scheduleJob(name, job, overwrite);
+        }
+
+        @Override
+        public Optional<DaprJob> getJob(String name) {
+            return delegate.getJob(name);
+        }
+
+        @Override
+        public void deleteJob(String name) {
+            delegate.deleteJob(name);
         }
 
         @Override

@@ -30,6 +30,9 @@ public final class HttpDaprClient implements DaprClient {
     /** Dapr's API token header, sent when {@code DAPR_API_TOKEN} is set. */
     static final String API_TOKEN_HEADER = "dapr-api-token";
     private static final String JSON = "application/json";
+    /** The jobs API, stable in 1.19 (v1.0-alpha1 still answers too). */
+    private static final String JOBS = "/v1.0/jobs/";
+    static final String GET_JOB_ERROR = "DAPR_SCHEDULER_GET_JOB";
 
     private final URI base;
     private final String apiToken;
@@ -84,21 +87,32 @@ public final class HttpDaprClient implements DaprClient {
 
     @Override
     public void saveState(String store, String key, String valueJson) {
-        save(store, key, valueJson, false);
+        save(store, key, valueJson, false, null, null);
     }
 
     @Override
     public void insertState(String store, String key, String valueJson) {
-        save(store, key, valueJson, true);
+        save(store, key, valueJson, true, null, null);
     }
 
-    private void save(String store, String key, String valueJson, boolean insertOnly) {
+    @Override
+    public void saveState(String store, String key, String valueJson, String etag, Duration ttl) {
+        save(store, key, valueJson, etag != null, etag, ttl);
+    }
+
+    private void save(String store, String key, String valueJson, boolean firstWrite, String etag, Duration ttl) {
         ArrayNode body = mapper.createArrayNode();
         ObjectNode item = body.addObject();
         item.put("key", key);
         item.set("value", parse(valueJson));
-        if (insertOnly) {
+        if (etag != null) {
+            item.put("etag", etag);
+        }
+        if (firstWrite) {
             item.putObject("options").put("concurrency", "first-write");
+        }
+        if (ttl != null) {
+            item.putObject("metadata").put("ttlInSeconds", Long.toString(ttlSeconds(ttl)));
         }
         send(request("/v1.0/state/" + seg(store)).header("Content-Type", JSON)
                 .POST(HttpRequest.BodyPublishers.ofByteArray(write(body))), "save state");
@@ -136,9 +150,62 @@ public final class HttpDaprClient implements DaprClient {
     }
 
     @Override
+    public void scheduleJob(String name, DaprJob job, boolean overwrite) {
+        ObjectNode body = mapper.createObjectNode();
+        putIfSet(body, "schedule", job.schedule());
+        putIfSet(body, "dueTime", job.dueTime());
+        if (job.repeats() != null) {
+            body.put("repeats", job.repeats());
+        }
+        putIfSet(body, "ttl", job.ttl());
+        if (job.dataJson() != null) {
+            body.set("data", parse(job.dataJson()));
+        }
+        if (overwrite) {
+            body.put("overwrite", true);
+        }
+        try {
+            send(request(JOBS + seg(name)).header("Content-Type", JSON)
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(write(body))), "schedule job " + name);
+        } catch (DaprEtagMismatchException e) {
+            // the scheduler answers AlreadyExists with 409, which send() reads as a state conflict
+            throw new DaprJobExistsException(e.getMessage(), e.getErrorCode());
+        }
+    }
+
+    @Override
+    public Optional<DaprJob> getJob(String name) {
+        HttpResponse<byte[]> response;
+        try {
+            response = send(request(JOBS + seg(name)).GET(), "get job " + name);
+        } catch (DaprException e) {
+            // daprd 1.19 answers an unknown job with 500 DAPR_SCHEDULER_GET_JOB "... NotFound ...", not 404
+            if (e.getStatus() == 404 || (GET_JOB_ERROR.equals(e.getErrorCode()) && e.getMessage().contains(
+                    "NotFound"))) {
+                return Optional.empty();
+            }
+            throw e;
+        }
+        JsonNode job = readTree(response.body());
+        JsonNode data = job.path("data");
+        // the sidecar wraps data as a protobuf Any: {"@type": "...Value", "value": <the JSON document>}
+        JsonNode value = data.has("value") ? data.get("value") : data;
+        return Optional.of(new DaprJob(text(job, "schedule"), text(job, "dueTime"),
+                job.hasNonNull("repeats") ? job.get("repeats").asInt() : null, text(job, "ttl"),
+                value.isMissingNode() || value.isNull() ? null : value.toString()));
+    }
+
+    @Override
+    public void deleteJob(String name) {
+        send(request(JOBS + seg(name)).DELETE(), "delete job " + name);
+    }
+
+    @Override
     public boolean isHealthy() {
         try {
-            HttpResponse<byte[]> response = http.send(request("/v1.0/healthz").GET().build(),
+            // the outbound check: /v1.0/healthz also waits for the app channel (--app-port), which answers 500
+            // until the application listens, while the building blocks the client calls already work (1.19.3)
+            HttpResponse<byte[]> response = http.send(request("/v1.0/healthz/outbound").GET().build(),
                     HttpResponse.BodyHandlers.ofByteArray());
             return response.statusCode() / 100 == 2;
         } catch (IOException e) {
@@ -196,6 +263,30 @@ public final class HttpDaprClient implements DaprClient {
         } catch (JsonProcessingException e) {
             throw new IllegalArgumentException("State value is not JSON: " + e.getOriginalMessage(), e);
         }
+    }
+
+    private JsonNode readTree(byte[] body) {
+        try {
+            return mapper.readTree(body);
+        } catch (IOException e) {
+            throw new DaprException("Dapr sidecar answered a document that is not JSON: " + e.getMessage(), e);
+        }
+    }
+
+    private static void putIfSet(ObjectNode node, String field, String value) {
+        if (value != null) {
+            node.put(field, value);
+        }
+    }
+
+    private static String text(JsonNode node, String field) {
+        return node.hasNonNull(field) ? node.get(field).asText() : null;
+    }
+
+    /** Dapr's ttlInSeconds: whole seconds, rounded up, at least one. */
+    static long ttlSeconds(Duration ttl) {
+        long seconds = ttl.toSeconds() + (ttl.toNanosPart() > 0 ? 1 : 0);
+        return Math.max(1, seconds);
     }
 
     private byte[] write(JsonNode node) {

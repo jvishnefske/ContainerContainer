@@ -29,7 +29,8 @@ app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end }}
 
-{{/* JAVA_OPTIONS: the external admin groups as a system property, UEM v2 over Dapr, then the user's options. */}}
+{{/* JAVA_OPTIONS: the external admin groups as a system property, UEM v2 and scheduled jobs over Dapr, then the
+user's options. */}}
 {{- define "containercontainer.javaOptions" -}}
 {{- $opts := list }}
 {{- with .Values.security.externalAdminGroups }}
@@ -51,6 +52,12 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- fail "dapr.eventRelayPubsub needs dapr.enabled=true (the events go through the Dapr sidecar)" }}
 {{- end }}
 {{- $opts = append $opts (printf "-Dartifactory.dapr.eventRelay.enabled=true -Dartifactory.dapr.eventRelay.pubsub=%s -Dartifactory.dapr.eventRelay.statestore=%s" . (required "dapr.eventRelayStatestore must name the state store for the relay cursors" $.Values.dapr.eventRelayStatestore)) }}
+{{- end }}
+{{- if .Values.dapr.scheduledJobs }}
+{{- if not .Values.dapr.enabled }}
+{{- fail "dapr.scheduledJobs needs dapr.enabled=true (the jobs go through the Dapr sidecar)" }}
+{{- end }}
+{{- $opts = append $opts (printf "-Dartifactory.scheduler.transport=dapr -Dartifactory.scheduler.dapr.appPort=%v" .Values.dapr.appPort) }}
 {{- end }}
 {{- with .Values.javaOptions }}
 {{- $opts = append $opts . }}

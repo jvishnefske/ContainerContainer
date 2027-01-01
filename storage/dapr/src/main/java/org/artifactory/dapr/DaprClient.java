@@ -1,5 +1,6 @@
 package org.artifactory.dapr;
 
+import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
 
@@ -37,6 +38,18 @@ public interface DaprClient {
     void insertState(String store, String key, String valueJson);
 
     /**
+     * Stores {@code valueJson} under {@code key} with optional compare-and-set and expiry.
+     * <ul>
+     *     <li>{@code etag} non-null: the write happens only while the stored etag still equals it (first-write
+     *     concurrency with an etag); a stale etag, or an absent key, throws {@link DaprEtagMismatchException};</li>
+     *     <li>{@code etag} null: last write wins, like {@link #saveState(String, String, String)};</li>
+     *     <li>{@code ttl} non-null: the store drops the entry after that time ({@code ttlInSeconds}, whole seconds,
+     *     at least one).</li>
+     * </ul>
+     */
+    void saveState(String store, String key, String valueJson, String etag, Duration ttl);
+
+    /**
      * Deletes {@code key}. With a non-null {@code etag} the delete happens only if the stored etag still matches.
      *
      * @throws DaprEtagMismatchException when {@code etag} no longer matches
@@ -57,6 +70,25 @@ public interface DaprClient {
      */
     void publish(String pubsub, String topic, byte[] body, String contentType, Map<String, String> metadata);
 
-    /** True when the sidecar answers and its components are initialised. */
+    /**
+     * Schedules a job with the Dapr scheduler service (the jobs API; daprd needs {@code --scheduler-host-address}).
+     * The scheduler stores it durably and calls the application back on {@code POST /job/<name>} at every trigger,
+     * once per application id, not once per replica.
+     *
+     * @param overwrite replace a job of the same name; without it an existing name throws
+     *                  {@link DaprJobExistsException}
+     */
+    void scheduleJob(String name, DaprJob job, boolean overwrite);
+
+    /** The job scheduled under {@code name}, or empty when there is none (a one-shot job is gone once it ran). */
+    Optional<DaprJob> getJob(String name);
+
+    /** Deletes the job {@code name}; deleting an absent job is a no-op. */
+    void deleteJob(String name);
+
+    /**
+     * True when the sidecar answers and its components are initialised (daprd's outbound health: it does not wait for
+     * the application channel).
+     */
     boolean isHealthy();
 }
