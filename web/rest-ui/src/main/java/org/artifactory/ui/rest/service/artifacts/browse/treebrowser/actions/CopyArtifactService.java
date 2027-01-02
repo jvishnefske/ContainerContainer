@@ -132,10 +132,10 @@ public class CopyArtifactService extends BaseCopyMoveArtifactService {
             MoveMultiStatusHolder copyStatus = future.get(TIMEOUT, TimeUnit.SECONDS);
 
             updateResponseData(artifactoryResponse, copyArtifact, copyStatus);
-        } catch (InterruptedException | ExecutionException e) {
-            if (e instanceof InterruptedException) {
-                Thread.currentThread().interrupt();
-            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Copy operation failed.", e);
+        } catch (ExecutionException e) {
             if (e.getCause() instanceof UnifiedEventException unifiedEventException) {
                 throw unifiedEventException;
             }

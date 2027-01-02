@@ -161,6 +161,20 @@ class MoveArtifactServiceTest {
     }
 
     @Test
+    void testMoveInterruptedRestoresTheInterruptFlag() throws ExecutionException, InterruptedException,
+            TimeoutException {
+        ArtifactoryRestResponse response = new ArtifactoryRestResponse();
+        CopyMoveArtifact moveArtifact = createMoveArtifact();
+        Future<MoveMultiStatusHolder> interruptedFuture = mock(Future.class);
+        when(interruptedFuture.get(anyLong(), any(TimeUnit.class))).thenThrow(InterruptedException.class);
+
+        assertThrows(IllegalStateException.class,
+                () -> service.waitAndRespondWithTimeout(response, moveArtifact, interruptedFuture));
+        // Thread.interrupted() also clears the flag for the next test
+        assertTrue(Thread.interrupted());
+    }
+
+    @Test
     void testMoveWithTimeout() throws ExecutionException, InterruptedException, TimeoutException {
         ArtifactoryRestResponse response = new ArtifactoryRestResponse();
         CopyMoveArtifact moveArtifact = createMoveArtifact();

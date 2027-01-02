@@ -183,16 +183,21 @@ public class AqlQueryStreamService {
             responses.add(localResponse.get());
             responses.add(remoteResponse.get());
             return responses;
-        } catch (InterruptedException | ExecutionException e) {
-            if (e instanceof InterruptedException) {
-                Thread.currentThread().interrupt();
-            }
-            // since a part of the response has failed, need to make sure that successful parts are closed to avoid
-            // db connection leak
-            responses.forEach(streamerResponse -> IOUtils.closeQuietly(streamerResponse, null));
-            throw new AqlResultRuntimeException("Transitive AQL query has failed to process, the following query: "
-                    + aqlQuery.toNative() + " with error: ", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw combinedResponseFailure(responses, aqlQuery, e);
+        } catch (ExecutionException e) {
+            throw combinedResponseFailure(responses, aqlQuery, e);
         }
+    }
+
+    private static AqlResultRuntimeException combinedResponseFailure(List<AqlJsonStreamer> responses,
+            AqlQuery<?> aqlQuery, Exception e) {
+        // since a part of the response has failed, need to make sure that successful parts are closed to avoid
+        // db connection leak
+        responses.forEach(streamerResponse -> IOUtils.closeQuietly(streamerResponse, null));
+        return new AqlResultRuntimeException("Transitive AQL query has failed to process, the following query: "
+                + aqlQuery.toNative() + " with error: ", e);
     }
 
     /**
@@ -271,14 +276,11 @@ public class AqlQueryStreamService {
                 for (Future<AqlJsonStreamer> remoteResponse : remoteResponses) {
                     responses.add(remoteResponse.get());
                 }
-            } catch (InterruptedException | ExecutionException e) {
-                if (e instanceof InterruptedException) {
-                    Thread.currentThread().interrupt();
-                }
-                log.error("Transitive AQL query has failed to process, the following query: {} with error: {}",
-                        aqlQuery.toNative(), e.getMessage());
-                log.debug("Transitive AQL query has failed to process, the following query: {} with error: ",
-                        aqlQuery.toNative(), e);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                logTransitiveQueryFailure(aqlQuery, e);
+            } catch (ExecutionException e) {
+                logTransitiveQueryFailure(aqlQuery, e);
             }
         } finally {
             if (executorService != null) {
@@ -287,6 +289,13 @@ public class AqlQueryStreamService {
         }
         log.trace("Returning the responses for the transitive search for the virtual repo");
         return responses;
+    }
+
+    private static void logTransitiveQueryFailure(AqlQuery<?> aqlQuery, Exception e) {
+        log.error("Transitive AQL query has failed to process, the following query: {} with error: {}",
+                aqlQuery.toNative(), e.getMessage());
+        log.debug("Transitive AQL query has failed to process, the following query: {} with error: ",
+                aqlQuery.toNative(), e);
     }
 
     /**
