@@ -119,8 +119,8 @@ public class JfbusOutboxConfiguration {
 
     @Bean
     public ContextCreationListener outboxPartitionLifecycleContextCreationListener(
-            OutboxPartitionLifecycleManager lifecycleManager) {
-        return lifecycleManager::start;
+            OutboxPartitionLifecycleManager outboxPartitionLifecycleManager) {
+        return outboxPartitionLifecycleManager::start;
     }
 
     @Bean

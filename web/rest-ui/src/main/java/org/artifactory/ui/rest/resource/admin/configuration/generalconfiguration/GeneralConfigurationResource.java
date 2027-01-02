@@ -62,9 +62,9 @@ public class GeneralConfigurationResource extends BaseResource {
     private SecurityService securityService;
 
     @Autowired
-    @Qualifier("streamingRestResponse")
     @RolesAllowed(AuthorizationService.ROLE_ADMIN)
-    public void setArtifactoryResponse(RestResponse artifactoryResponse) {
+    @Override
+    public void setArtifactoryResponse(@Qualifier("streamingRestResponse") RestResponse artifactoryResponse) {
         this.artifactoryResponse = artifactoryResponse;
     }
 

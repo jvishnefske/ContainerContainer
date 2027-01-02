@@ -53,8 +53,8 @@ public class SystemLogsResource extends BaseResource {
     protected AdvancedServiceFactory advanceFactory;
 
     @Autowired
-    @Qualifier("streamingRestResponse")
-    public void setArtifactoryResponse(RestResponse artifactoryResponse) {
+    @Override
+    public void setArtifactoryResponse(@Qualifier("streamingRestResponse") RestResponse artifactoryResponse) {
         this.artifactoryResponse = artifactoryResponse;
     }
 

@@ -23,6 +23,7 @@ import org.jfrog.eventing.jfbus.client.JfbusBrokerRestClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
@@ -61,7 +62,13 @@ public class JfbusConfiguration {
         log.info("JFBus broker URL set to {}", this.brokerUrl);
     }
 
+    /**
+     * The JFBus broker {@link EventingFacade}. This configuration and {@code DaprJfbusConfiguration} have opposite
+     * {@code artifactory.jfbus.transport} conditions, so a context holds at most one of the two facades; marking the
+     * default transport {@code @Primary} makes any context that holds both resolve to this one.
+     */
     @Bean
+    @Primary
     public EventingFacade jfbusEventingClient(JfbusBrokerClient brokerClient) {
         return JfbusEventingFacade.builder()
                 .brokerClient(brokerClient)

@@ -10,6 +10,7 @@ import org.artifactory.throttling.lh.service.LoadHealerReactiveModeMonitorServic
 import org.artifactory.throttling.lh.service.LoadHealerService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
 import java.util.HashMap;
@@ -23,10 +24,15 @@ import java.util.stream.Collectors;
 import static org.artifactory.probes.tomcat.ServerReadinessMonitor.SERVER_READINESS_MONITOR_ENABLED_EXPRESSION;
 
 /**
+ * The readiness monitor used when Tomcat monitoring is on. Its condition is the negation of
+ * {@link DisabledReadinessMonitor}'s, so only one of the two is ever a bean; {@code @Primary} names this one for
+ * any context that holds both.
+ *
  * @author Igor Usenko
  */
 @Slf4j
 @Component
+@Primary
 @ConditionalOnExpression(SERVER_READINESS_MONITOR_ENABLED_EXPRESSION)
 public class TomcatReadinessMonitor implements ServerReadinessMonitor {
 
