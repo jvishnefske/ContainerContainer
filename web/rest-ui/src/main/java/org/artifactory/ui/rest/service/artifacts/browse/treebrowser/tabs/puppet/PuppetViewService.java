@@ -78,6 +78,9 @@ public class PuppetViewService implements RestService {
         if (puppetAddon != null) {
             // get puppet meta data
             PuppetInfo puppetInfo = puppetAddon.getPuppetInfo(repoPath);
+            if (puppetInfo == null) {
+                return;
+            }
             puppetArtifactInfoModel.clearRepoData();
             puppetArtifactInfoModel.setPuppetInfo(puppetInfo);
             puppetArtifactInfoModel.setPuppetKeywords(keywordsToList(puppetInfo));

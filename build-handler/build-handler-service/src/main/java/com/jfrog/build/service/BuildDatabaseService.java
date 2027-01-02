@@ -658,7 +658,7 @@ public class BuildDatabaseService {
                 getBuildRun(buildId).ifPresent(results::add);
             }
         } catch (SQLException e) {
-            throw internalServerException("Could not search for builds with name='%s'", e, buildName);
+            throw internalServerException("Could not search for builds with name='%s'", e, valueOf(buildName));
         }
         return results;
     }
@@ -868,6 +868,10 @@ public class BuildDatabaseService {
     }
 
     public int getBuildsCountFromSpecificRepo(@Nullable String buildInfoRepoKey) {
+        if (buildInfoRepoKey == null) {
+            // no build lives in a null repository ("repo = NULL" matches no row)
+            return 0;
+        }
         try {
             return buildsDao.getBuildsCountFromSpecificRepo(buildInfoRepoKey);
         } catch (SQLException e) {

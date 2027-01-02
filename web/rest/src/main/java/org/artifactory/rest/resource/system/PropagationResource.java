@@ -62,7 +62,8 @@ public class PropagationResource {
             return Response.status(Response.Status.BAD_REQUEST)
                     .entity("Received empty propagation event, ignoring request.").build();
         }
-        if (haAddon.getCurrentMemberServerId().equals(message.getPublishingMemberId())) {
+        String currentMemberServerId = haAddon.getCurrentMemberServerId();
+        if (currentMemberServerId != null && currentMemberServerId.equals(message.getPublishingMemberId())) {
             log.warn("Received propagation event from itself, ignoring request.");
             return Response.status(Response.Status.BAD_REQUEST)
                     .entity("Received propagation event from itself, ignoring request.").build();

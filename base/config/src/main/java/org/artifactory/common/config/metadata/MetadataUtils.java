@@ -53,13 +53,10 @@ public class MetadataUtils {
     private static final ObjectMapper objectMapper = initObjectMapper();
 
     static ObjectMapper initObjectMapper() {
-        ObjectMapper objectMapper = new ObjectMapper() {
-            {
-                setSerializationInclusion(JsonInclude.Include.NON_EMPTY);
-                configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
-                registerModule(new ParameterNamesModule());
-            }
-        };
+        ObjectMapper objectMapper = new ObjectMapper();
+        objectMapper.setSerializationInclusion(JsonInclude.Include.NON_EMPTY);
+        objectMapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+        objectMapper.registerModule(new ParameterNamesModule());
 
         objectMapper.findAndRegisterModules();
 

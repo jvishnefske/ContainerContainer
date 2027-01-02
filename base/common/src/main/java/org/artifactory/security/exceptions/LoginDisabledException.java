@@ -33,7 +33,7 @@ import org.springframework.security.authentication.DisabledException;
 public class LoginDisabledException extends DisabledException {
 
     private static final int ONE_SECOND = 1000;
-    private static final float SECONDS_IN_MINUTE = 60 * 1000;
+    private static final float SECONDS_IN_MINUTE = 60f * 1000;
     private static final DateTimeFormatter dateTimeFormatter = DateTimeFormat.forPattern("HH:mm:ss");
 
     /**

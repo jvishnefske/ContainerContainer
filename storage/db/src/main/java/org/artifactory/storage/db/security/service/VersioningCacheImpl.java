@@ -29,6 +29,7 @@ import org.jfrog.common.concurrency.MonitoringReentrantLock;
 import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * @author Gidi Shabat
@@ -43,7 +44,7 @@ public class VersioningCacheImpl<T extends BasicCacheModel> implements VersionCa
     // promoted on each DB change (permission change/add/delete)2
     private final AtomicInteger dbVersion = new AtomicInteger(1);
     private volatile int version = 0; // promoted each time we load the cache from DB
-    protected volatile T cache;
+    private final AtomicReference<T> cache = new AtomicReference<>();
 
     public VersioningCacheImpl(long timeout, Callable<T> cacheLoader, String name) {
         this(timeout, cacheLoader, name, new JvmConflictGuard(new JVMLockWrapper(new MonitoringReentrantLock())));
@@ -67,7 +68,7 @@ public class VersioningCacheImpl<T extends BasicCacheModel> implements VersionCa
      * Returns cache.
      */
     public T get() {
-        T currentCache = cache;
+        T currentCache = cache.get();
         if (hasNewVersion()) {
             // Need to update cache (new version in dbVersion).
             // Try to acquire lock
@@ -77,11 +78,11 @@ public class VersioningCacheImpl<T extends BasicCacheModel> implements VersionCa
                 // Timeout occurred : Return the current cache without waiting to thew new cache which is being
                 //reloaded.
                 log.debug("[{}] Lock timeout - returning stale cache (dirty read)", name);
-                return cache;
+                return cache.get();
             } else {
                 try {
                     log.debug("[{}] Lock acquired successfully", name);
-                    currentCache = cache;
+                    currentCache = cache.get();
                     log.debug("[{}] Current cache state: {}", name, currentCache);
                     // Double check after cacheLoader synchronization.
                     if (hasNewVersion()) {
@@ -94,8 +95,7 @@ public class VersioningCacheImpl<T extends BasicCacheModel> implements VersionCa
                         } catch (Exception e) {
                             throw new VersioningCacheException("Failed to reload cache.", e);
                         }
-                        T oldCache = cache;
-                        cache = currentCache;
+                        T oldCache = cache.getAndSet(currentCache);
                         if (oldCache != null) {
                             oldCache.destroy();
                         }
@@ -114,6 +114,13 @@ public class VersioningCacheImpl<T extends BasicCacheModel> implements VersionCa
         return currentCache;
     }
 
+    /**
+     * @return the currently loaded cache, without reloading it; null before the first load
+     */
+    protected T peekCache() {
+        return cache.get();
+    }
+
     @Override
     public void destroy() {
 
@@ -130,21 +137,23 @@ public class VersioningCacheImpl<T extends BasicCacheModel> implements VersionCa
             // For first load, use minimum 60s timeout to prevent busy-wait when configured timeout is 0 or very small
             // For subsequent loads, respect configured timeout to allow immediate dirty reads
             long effectiveTimeout = timeout;
-            if (cache == null) {
+            if (cache.get() == null) {
                 effectiveTimeout = Math.max(timeout, 60000);
                 log.info("[{}] First cache load - using effective timeout {}ms (configured: {}ms)", name,
                         effectiveTimeout, timeout);
             }
             acquireLock = lock.tryToLock(effectiveTimeout, TimeUnit.MILLISECONDS);
-            if (!acquireLock && cache == null) {
+            if (!acquireLock && cache.get() == null) {
                 log.debug("[{}] Lock acquisition failed on first load - retrying", name);
                 acquireLock = tryToWaitForLock();
             }
         } catch (InterruptedException e) {
-            if (cache == null) {
+            if (cache.get() == null) {
+                // the interrupt flag is clear here, so the retry can wait; it is restored once the retry is done
                 log.debug("[{}] Thread interrupted during first load - retrying", name);
                 acquireLock = tryToWaitForLock();
             }
+            Thread.currentThread().interrupt();
         }
         return acquireLock;
     }

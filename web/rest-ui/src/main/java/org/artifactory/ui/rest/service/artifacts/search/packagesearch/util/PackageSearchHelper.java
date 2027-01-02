@@ -78,9 +78,10 @@ public class PackageSearchHelper {
         AqlApiItem aql = AqlApiItem.create().filter(query);
         //Result set size limit is calculated by (max ui results) * no of property keys being searched
         // == UI result limit (i.e. 500)repo paths + all of the required properties that will be shown in UI.
+        long resultSetLimit = (long) ConstantValues.searchMaxResults.getInt() * noOfPropKeys;
         log.debug("Total number of props for current package type being searched is {}, result set limit is set to {}",
-                noOfPropKeys, ConstantValues.searchMaxResults.getInt() * noOfPropKeys);
-        aql.limit(ConstantValues.searchMaxResults.getInt() * noOfPropKeys);
+                noOfPropKeys, resultSetLimit);
+        aql.limit(resultSetLimit);
         if (includePropertiesInResult && !propKeyIncluder.isEmpty()) {
             aql.include(AqlApiItem.property().key(), AqlApiItem.property().value());
         }

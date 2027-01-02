@@ -51,7 +51,7 @@ public class TokenKeyValue implements Serializable {
         this.key = key;
         this.expiresIn = expiresIn;
         expiresTimeStamp = System.currentTimeMillis() + TimeUnit.SECONDS
-                .toMillis(expiresIn - 60); // we giving 1 min grace to avoid an expiration in the middle of a flow
+                .toMillis(expiresIn - 60L); // we giving 1 min grace to avoid an expiration in the middle of a flow
     }
 
     @Override

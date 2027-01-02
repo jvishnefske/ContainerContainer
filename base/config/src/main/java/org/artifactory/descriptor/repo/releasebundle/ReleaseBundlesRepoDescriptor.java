@@ -50,14 +50,14 @@ public class ReleaseBundlesRepoDescriptor extends LocalRepoDescriptor {
 
     public ReleaseBundleRepoConfig toRepositoryConfig() {
         ReleaseBundleRepoConfig releaseBundleRepoConfig = ReleaseBundleRepoConfig.create(getKey());
-        buildBaseConfig(releaseBundleRepoConfig.getBaseConfig());
+        buildReleaseBundleBaseConfig(releaseBundleRepoConfig.getBaseConfig());
         buildRepoTypeConfig(releaseBundleRepoConfig.getRepoTypeConfig());
         buildPackageTypeConfig(getType(), releaseBundleRepoConfig.getPackageTypeConfig());
         buildSecurityConfig(releaseBundleRepoConfig.getSecurityConfig());
         return releaseBundleRepoConfig;
     }
 
-    private void buildBaseConfig(BaseConfig baseConfig) {
+    private void buildReleaseBundleBaseConfig(BaseConfig baseConfig) {
         baseConfig.setDescription(getDescription());
         baseConfig.setNotes(getNotes());
         if (getRepoLayout() != null) {

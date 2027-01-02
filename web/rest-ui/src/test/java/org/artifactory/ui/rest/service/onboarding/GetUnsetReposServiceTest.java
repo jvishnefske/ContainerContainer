@@ -91,8 +91,10 @@ public class GetUnsetReposServiceTest extends ArtifactoryHomeBoundTest {
         Assertions.assertEquals(supportedRepoTypesMap.get(RepoType.Helm), OnboardingRepoState.UNSET);
         Assertions.assertFalse(supportedRepoTypesMap.containsKey(RepoType.Cargo));
         List<RepoType> repoTypesList = new ArrayList<>(Arrays.asList(RepoType.values()));
-        repoTypesList.removeAll(Lists.newArrayList(RepoType.Helm, RepoType.Docker, RepoType.Generic));
-        repoTypesList.forEach(repoType -> Assertions.assertNotEquals(repoType, OnboardingRepoState.UNSET));
+        repoTypesList.removeAll(Lists.newArrayList(RepoType.Helm, RepoType.Docker, RepoType.Generic, RepoType.OCI,
+                RepoType.HelmOCI));
+        repoTypesList.forEach(repoType -> Assertions.assertNotEquals(OnboardingRepoState.UNSET,
+                supportedRepoTypesMap.get(repoType)));
     }
 
     @ParameterizedTest
@@ -112,8 +114,10 @@ public class GetUnsetReposServiceTest extends ArtifactoryHomeBoundTest {
         Assertions.assertEquals(supportedRepoTypesMap.get(RepoType.Helm), OnboardingRepoState.UNSET);
         Assertions.assertNull(supportedRepoTypesMap.get(repoType));
         List<RepoType> repoTypesList = new ArrayList<>(Arrays.asList(RepoType.values()));
-        repoTypesList.removeAll(Lists.newArrayList(RepoType.Helm, RepoType.Docker, RepoType.Generic));
-        repoTypesList.forEach(currRepoType -> Assertions.assertNotEquals(currRepoType, OnboardingRepoState.UNSET));
+        repoTypesList.removeAll(Lists.newArrayList(RepoType.Helm, RepoType.Docker, RepoType.Generic, RepoType.OCI,
+                RepoType.HelmOCI));
+        repoTypesList.forEach(currRepoType -> Assertions.assertNotEquals(OnboardingRepoState.UNSET,
+                supportedRepoTypesMap.get(currRepoType)));
     }
 
     @Test
@@ -133,8 +137,10 @@ public class GetUnsetReposServiceTest extends ArtifactoryHomeBoundTest {
         Assertions.assertTrue(supportedRepoTypesMap.containsKey(RepoType.Cargo));
         Assertions.assertFalse(supportedRepoTypesMap.containsKey(RepoType.TerraformBackend));
         List<RepoType> repoTypesList = new ArrayList<>(Arrays.asList(RepoType.values()));
-        repoTypesList.removeAll(Lists.newArrayList(RepoType.Helm, RepoType.Docker, RepoType.Generic));
-        repoTypesList.forEach(repoType -> Assertions.assertNotEquals(repoType, OnboardingRepoState.UNSET));
+        repoTypesList.removeAll(Lists.newArrayList(RepoType.Helm, RepoType.Docker, RepoType.Generic, RepoType.OCI,
+                RepoType.HelmOCI));
+        repoTypesList.forEach(repoType -> Assertions.assertNotEquals(OnboardingRepoState.UNSET,
+                supportedRepoTypesMap.get(repoType)));
     }
 
     @Test
@@ -149,8 +155,9 @@ public class GetUnsetReposServiceTest extends ArtifactoryHomeBoundTest {
         Map<RepoType, OnboardingRepoState> supportedRepoTypesMap = getUnsetReposService.getSupportedRepoTypesMap();
         Assertions.assertEquals(supportedRepoTypesMap.get(RepoType.Conan), OnboardingRepoState.UNSET);
         List<RepoType> repoTypesList = new ArrayList<>(Arrays.asList(RepoType.values()));
-        repoTypesList.removeAll(Lists.newArrayList(RepoType.Conan));
-        repoTypesList.forEach(repoType -> Assertions.assertNotEquals(repoType, OnboardingRepoState.UNSET));
+        repoTypesList.removeAll(Lists.newArrayList(RepoType.Conan, RepoType.Generic));
+        repoTypesList.forEach(repoType -> Assertions.assertNotEquals(OnboardingRepoState.UNSET,
+                supportedRepoTypesMap.get(repoType)));
     }
 
     @Test

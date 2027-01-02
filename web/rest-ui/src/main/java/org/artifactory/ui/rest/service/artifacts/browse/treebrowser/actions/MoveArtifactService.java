@@ -122,6 +122,9 @@ public class MoveArtifactService extends BaseCopyMoveArtifactService {
 
             updateResponseData(artifactoryResponse, moveArtifact, moveStatus);
         } catch (InterruptedException | ExecutionException e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
             if (e.getCause() instanceof UnifiedEventException unifiedEventException) {
                 throw unifiedEventException;
             }

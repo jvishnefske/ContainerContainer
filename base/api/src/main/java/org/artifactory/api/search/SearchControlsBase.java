@@ -41,7 +41,7 @@ public abstract class SearchControlsBase implements SearchControls {
     /**
      * Regexp to test if string contains only wildcards ('*' or '?' only).
      */
-    private static Pattern wildcardsOnlyPattern = Pattern.compile("(\\*|\\?)+");
+    private static Pattern wildcardsOnlyPattern = Pattern.compile("[*?]+");
 
     private boolean limitSearchResults = true;
     protected List<String> selectedRepoForSearch;

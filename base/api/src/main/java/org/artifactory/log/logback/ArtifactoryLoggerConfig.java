@@ -103,7 +103,8 @@ public class ArtifactoryLoggerConfig extends LoggerConfigInfo {
         // If this is a test env then system.properties is already in place and we can parse it.
         // Another safe assumption at this point is that homeDir is the parent of the parent of logDir (since
         //var/log/artifactory)
-        File homeDir = logDir.getParentFile().getParentFile();
+        File logParentDir = logDir.getParentFile();
+        File homeDir = logParentDir == null ? null : logParentDir.getParentFile();
         if (homeDir == null || !homeDir.exists()) {
             logger.warning("Cannot find home dir. Not fetching any test env custom logback properties.");
             return "";

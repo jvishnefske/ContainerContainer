@@ -160,6 +160,7 @@ public class ArtifactoryContextConfigListener implements ServletContextListener 
                 initThread.join();
             } catch (InterruptedException e) {
                 log.error("Artifactory initialization thread got interrupted", e);
+                Thread.currentThread().interrupt();
             }
         }
     }
@@ -321,6 +322,13 @@ public class ArtifactoryContextConfigListener implements ServletContextListener 
         log.info(message);
     }
 
+    private static void skipLines(BufferedReader reader, int count) throws IOException {
+        int skipped = 0;
+        while (skipped < count && reader.readLine() != null) {
+            skipped++;
+        }
+    }
+
     String buildEditionMessage(ArtifactoryHome artifactoryHome,
             CompoundVersionDetails serviceVersionDetails, CompoundVersionDetails productVersionDetails)
             throws Exception {
@@ -331,9 +339,7 @@ public class ArtifactoryContextConfigListener implements ServletContextListener 
             while ((edition = reader.readLine()) != null) {
                 if (!runningEdition.name().equalsIgnoreCase(edition)) {
                     // skip 8 lines to get to the next chunk
-                    for (int i = 0; i < 8; i++) {
-                        reader.readLine();
-                    }
+                    skipLines(reader, 8);
                 } else {
                     StringBuilder sb = new StringBuilder("\n");
                     // height of the ascii art with no modifications

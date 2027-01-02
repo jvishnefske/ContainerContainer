@@ -220,7 +220,7 @@ public class ArtifactoryServersDaoTest extends DbBaseTest {
         assertEquals(updateCount, 1);
 
         ArtifactoryServer serverFromDb = dao.getArtifactoryServer(SERVER_ID);
-        assert serverFromDb != null;
+        assertNotNull(serverFromDb);
         assertEquals(serverFromDb.getLastHeartbeat(), lastHeartbeat + 5);
     }
 
@@ -258,7 +258,7 @@ public class ArtifactoryServersDaoTest extends DbBaseTest {
         assertEquals(updateCount, 1);
 
         ArtifactoryServer serverFromDb = dao.getArtifactoryServer(SERVER_ID);
-        assert serverFromDb != null;
+        assertNotNull(serverFromDb);
         assertEquals(serverFromDb.getLastHeartbeat(), lastHeartbeat);
         assertEquals(serverFromDb.getServerState(), ArtifactoryServerState.STOPPED);
     }
@@ -296,7 +296,7 @@ public class ArtifactoryServersDaoTest extends DbBaseTest {
         assertEquals(updateCount, 1);
 
         ArtifactoryServer serverFromDb = dao.getArtifactoryServer(SERVER_ID);
-        assert serverFromDb != null;
+        assertNotNull(serverFromDb);
         assertEquals(serverFromDb.getServerRole(), ArtifactoryServerRole.MEMBER);
     }
 
@@ -330,7 +330,7 @@ public class ArtifactoryServersDaoTest extends DbBaseTest {
         assertEquals(updateCount, 1);
 
         ArtifactoryServer serverFromDb = dao.getArtifactoryServer(SERVER_ID);
-        assert serverFromDb != null;
+        assertNotNull(serverFromDb);
         assertEquals(serverFromDb.getMembershipPort(), 9999);
     }
 

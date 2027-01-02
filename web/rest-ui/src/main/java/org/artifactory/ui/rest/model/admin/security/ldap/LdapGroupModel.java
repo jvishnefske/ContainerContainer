@@ -75,10 +75,10 @@ public class LdapGroupModel extends LdapGroupSetting implements RestModel, RestS
         if (this == o) {
             return true;
         }
-        if (o == null || !(this.getClass().getSuperclass().getSimpleName().equals(o.getClass().getSimpleName()))) {
+        // A model equals the plain LdapGroupSetting descriptor of the same name
+        if (!(o instanceof LdapGroupSetting that) || o.getClass() != LdapGroupSetting.class) {
             return false;
         }
-        LdapGroupSetting that = (LdapGroupSetting) o;
         return this.getName().equals(that.getName());
     }
 

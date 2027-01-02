@@ -136,7 +136,7 @@ public class DbPropertiesDaoTest extends DbBaseTest {
     private class CreationComparator implements Comparator<DbVersionInfo> {
         @Override
         public int compare(DbVersionInfo o1, DbVersionInfo o2) {
-            return (int) (o1.getInstallationDate() - o1.getInstallationDate());
+            return Long.compare(o1.getInstallationDate(), o2.getInstallationDate());
         }
     }
 }

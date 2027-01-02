@@ -29,6 +29,7 @@ import org.artifactory.aql.model.AqlPhysicalFieldEnum;
 import org.jfrog.client.util.PathUtils;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -102,7 +103,7 @@ public class AqlUIFieldSearchStrategy implements AqlUISearchStrategy {
         if (this == o) {
             return true;
         }
-        if (!(o instanceof AqlUISearchStrategy)) {
+        if (!(o instanceof AqlUIFieldSearchStrategy)) {
             return false;
         }
 
@@ -123,5 +124,10 @@ public class AqlUIFieldSearchStrategy implements AqlUISearchStrategy {
 
         return comparator != null ? comparator.equals(aqlUISearchStrategy.comparator) :
                 aqlUISearchStrategy.comparator == null;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(field, values, subdomainPath, comparator);
     }
 }

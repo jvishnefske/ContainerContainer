@@ -21,7 +21,6 @@
 package org.artifactory.version.converter.v160;
 
 import com.google.common.collect.Lists;
-import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.artifactory.version.converter.XmlConverter;
 import org.jdom2.Document;
@@ -117,7 +116,7 @@ public class SingleRepoTypeConverter implements XmlConverter {
     }
 
     private void convertToSingleRepoType(Element repo, String repoKey, List<RepoType> repoTypes, boolean virtualRepo) {
-        if (CollectionUtils.isNotEmpty(repoTypes)) {
+        if (!repoTypes.isEmpty()) {
             repoTypes
                     .stream()
                     .skip(1) // First one is used as the final repository type

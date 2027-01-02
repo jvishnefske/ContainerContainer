@@ -284,7 +284,7 @@ class AqlServiceImplTest extends ArtifactoryHomeBoundJUnitTest {
                             "query_repo_type", restResult.getAqlQueryContext().queryRepoType().getName(),
                             "query_domain", restResult.getAqlQueryContext().domain().signature)
                     .summary();
-            assert distributionSummary != null;
+            assertNotNull(distributionSummary);
             assertEquals(1, distributionSummary.count());
         } catch (Exception e) {
             fail("Should not throw exception when checking for unlimited user agent", e);

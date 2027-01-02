@@ -1602,10 +1602,10 @@ public class CentralConfigDescriptorImpl implements MutableCentralConfigDescript
     @Override
     public void updateKeyPair(KeyPairDescriptor newKeyPair) {
         String keyPairKey = newKeyPair.getKey();
-        if (!isKeyPairExists(keyPairKey)) {
+        KeyPairDescriptor existingKeyPair = getKeyPair(keyPairKey);
+        if (existingKeyPair == null) {
             throw new DoesNotExistException("Key Pair " + keyPairKey + " no exists.");
         }
-        KeyPairDescriptor existingKeyPair = getKeyPair(keyPairKey);
         existingKeyPair.setVaultType(newKeyPair.getVaultType());
         existingKeyPair.setPrivateKey(newKeyPair.getPrivateKey());
         existingKeyPair.setPublicKey(newKeyPair.getPublicKey());

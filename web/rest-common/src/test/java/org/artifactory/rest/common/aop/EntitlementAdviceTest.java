@@ -46,6 +46,7 @@ class EntitlementAdviceTest {
 
     @AfterEach
     public void tearDown() throws Exception {
+        Mockito.reset(applicationContext);
         ArtifactoryContextThreadBinder.unbind();
         mocks.close();
     }
@@ -71,11 +72,6 @@ class EntitlementAdviceTest {
         Assertions.assertEquals(HttpStatus.SC_FORBIDDEN, ((Response) actual).getStatus());
     }
 
-    @AfterEach
-    public void cleanUp() {
-        Mockito.reset(applicationContext);
-        ArtifactoryContextThreadBinder.unbind();
-    }
 
     @Entitlement(EntitlementType.LDAP)
     private static final class DummyEntitledClass {

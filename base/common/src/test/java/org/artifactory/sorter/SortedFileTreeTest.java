@@ -14,10 +14,11 @@ import org.mockito.MockitoAnnotations;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.Comparator;
 import java.util.TreeSet;
 
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.spy;
@@ -47,22 +48,24 @@ class SortedFileTreeTest extends ArtifactoryHomeBoundJUnitTest {
         ArtifactoryContextThreadBinder.unbind();
     }
 
-    @Test
-    public void testAddSortedFileTree() throws IOException {
-        SortedFileTree sortedFileTree = spy(new SortedFileTree());
-        sortedFileTree.addSortedFileTree(objectMapper, new TreeSet<Row>());
-        Assertions.assertEquals(sortedFileTree.getFiles().size(), 1);
+    private static TreeSet<Row> emptyRows() {
+        return new TreeSet<>(Comparator.comparing(Row::getItemDepth).thenComparing(Row::getItemPath)
+                .thenComparing(Row::getItemName));
     }
 
     @Test
-    public void testAddSortedFileTreeFails() {
+    public void testAddSortedFileTree() throws IOException {
         SortedFileTree sortedFileTree = spy(new SortedFileTree());
-        try {
-            doThrow(IOException.class).when(objectMapper).writeValue((File) any(),any());
-            sortedFileTree.addSortedFileTree(objectMapper, new TreeSet<Row>());
-            fail("Should have thrown an exception");
-        } catch (IOException e) {
-            assertTrue(e instanceof IOException);
-        }
+        sortedFileTree.addSortedFileTree(objectMapper, emptyRows());
+        Assertions.assertEquals(1, sortedFileTree.getFiles().size());
+    }
+
+    @Test
+    public void testAddSortedFileTreeFails() throws IOException {
+        SortedFileTree sortedFileTree = spy(new SortedFileTree());
+        doThrow(IOException.class).when(objectMapper).writeValue((File) any(), any());
+        TreeSet<Row> rows = emptyRows();
+        assertThrows(IOException.class, () -> sortedFileTree.addSortedFileTree(objectMapper, rows));
+        assertTrue(sortedFileTree.getFiles().isEmpty());
     }
 }

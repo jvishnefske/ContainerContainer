@@ -330,6 +330,8 @@ public class DbServiceImpl implements InternalDbService {
                 throw new IllegalStateException("Error while verifying DB privileges", e);
             }
         }
-        marker.delete();
+        if (marker.exists() && !marker.delete()) {
+            log.warn("Could not delete the DB privileges verification marker file {}", marker);
+        }
     }
 }

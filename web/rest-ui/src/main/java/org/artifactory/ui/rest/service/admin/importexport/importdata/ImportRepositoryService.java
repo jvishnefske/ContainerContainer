@@ -101,8 +101,8 @@ public class ImportRepositoryService implements RestService {
                     importSettings);
             // delete temp folder after import
             File fileToDelete = new File(uploadDir, filePath);
-            if (fileToDelete.exists() && isZip) {
-                fileToDelete.delete();
+            if (fileToDelete.exists() && isZip && !fileToDelete.delete()) {
+                log.warn("Could not delete the imported file {}", fileToDelete);
             }
             if (status.isError()) {
                 response.error(status.getLastError().getMessage());

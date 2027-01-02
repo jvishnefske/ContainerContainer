@@ -473,6 +473,9 @@ public abstract class HttpUtils {
 
     public static String getServerUrlFromContext() {
         HttpServletRequest request = RequestThreadLocal.getRequest();
+        if (request == null) {
+            throw new IllegalStateException("No HTTP request is bound to the current thread");
+        }
         return getServerUrl(request);
     }
 

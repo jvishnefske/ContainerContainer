@@ -15,7 +15,7 @@ import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.lang.reflect.Field;
+
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -61,14 +61,9 @@ class TenantIdProviderTest {
     void tearDown() throws Exception {
         contextHelperMock.close();
         ArtifactoryHome.unbind();
-        resetCache();
+        TenantIdProvider.resetCache();
     }
 
-    private void resetCache() throws Exception {
-        Field cacheField = TenantIdProvider.class.getDeclaredField("cachedTenantId");
-        cacheField.setAccessible(true);
-        cacheField.set(null, null);
-    }
 
     @Test
     void getTenantId_returnsEmpty_whenFeatureFlagDisabled() {

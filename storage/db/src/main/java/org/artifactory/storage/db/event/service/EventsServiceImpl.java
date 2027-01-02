@@ -62,10 +62,6 @@ import java.util.stream.Stream;
 @Service
 public class EventsServiceImpl implements EventsService, InternalEventsService {
     private static final Logger log = LoggerFactory.getLogger(EventsServiceImpl.class);
-    /**
-     * Optional file logger to print events to a file. Format of the file is timestamp|type|path
-     */
-    private static final Logger eventLog = LoggerFactory.getLogger("events");
     private final String MONITOR_MIGRATION_NAME = "event-table-repo-key-migration";
     private EventsDao eventsDao;
 
@@ -441,6 +437,9 @@ public class EventsServiceImpl implements EventsService, InternalEventsService {
                 return eventsDao.shiftAndDeleteTmpEvents(false);
             }
 
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new StorageException("Failed to shift events", e);
         } catch (Exception e) {
             throw new StorageException("Failed to shift events", e);
         } finally {
@@ -483,8 +482,8 @@ public class EventsServiceImpl implements EventsService, InternalEventsService {
     }
 
     private void logEvents(@NonNull List<EventRecord> events) {
-        if (eventLog.isInfoEnabled()) {
-            events.forEach(e -> eventLog.info("{}|{}|{}", e.getTimestamp(), e.getType(), e.getPath()));
+        if (EventFileLog.LOG.isInfoEnabled()) {
+            events.forEach(e -> EventFileLog.LOG.info("{}|{}|{}", e.getTimestamp(), e.getType(), e.getPath()));
         }
         if (log.isDebugEnabled()) {
             events.forEach(e -> log.debug("{}|{}|{}", e.getTimestamp(), e.getType(), e.getPath()));
@@ -533,5 +532,16 @@ public class EventsServiceImpl implements EventsService, InternalEventsService {
     }
     public String getMonitorMigrationName(){
         return MONITOR_MIGRATION_NAME;
+    }
+
+    /**
+     * Optional file logger to print events to a file (logger name "events"). Format of the file is
+     * timestamp|type|path
+     */
+    private static final class EventFileLog {
+        private static final Logger LOG = LoggerFactory.getLogger("events");
+
+        private EventFileLog() {
+        }
     }
 }

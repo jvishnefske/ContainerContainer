@@ -24,6 +24,7 @@ import org.artifactory.util.HttpUtils;
 import org.jfrog.client.util.PathUtils;
 
 import jakarta.annotation.Nonnull;
+import java.util.Objects;
 
 /**
  * Holds information about a remote file or directory.
@@ -57,10 +58,7 @@ public class RemoteItem {
     }
 
     public RemoteItem(@Nonnull String url, boolean directory, long size, long lastModified) {
-        if (url == null) {
-            throw new NullPointerException("URL cannot be null");
-        }
-        this.url = HttpUtils.decodeUri(url);
+        this.url = HttpUtils.decodeUri(Objects.requireNonNull(url, "URL cannot be null"));
         this.directory = directory;
         this.size = size;
         this.lastModified = lastModified;

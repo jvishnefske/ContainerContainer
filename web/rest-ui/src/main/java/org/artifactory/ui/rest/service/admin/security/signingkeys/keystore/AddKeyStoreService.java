@@ -87,6 +87,9 @@ public class AddKeyStoreService implements RestService<KeyStoreFileUpload> {
     private List<String> getAliasesList(File file, String password, RestResponse artifactoryResponse) {
         try {
             java.security.KeyStore keyStore = getKeyStore(file, password);
+            if (keyStore == null) {
+                throw new IllegalStateException("key stores are not supported by this edition");
+            }
             List<String> aliasList = Lists.newArrayList();
             Enumeration<String> aliases = keyStore.aliases();
             while (aliases.hasMoreElements()) {

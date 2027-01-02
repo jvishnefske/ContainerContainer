@@ -4,6 +4,8 @@ import org.artifactory.common.ConstantValues;
 import org.artifactory.common.home.ArtifactoryHome;
 
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Resolves the source tenant ID from {@code shared.system.technicalServerName} in system.yaml.
@@ -16,7 +18,8 @@ public final class TenantIdProvider {
 
     public static final String X_JFROG_SRC_TENANT_ID = "X-Jfrog-Src-Tenant-Id";
     private static final String SHARED_SYSTEM_TECHNICAL_SERVER_NAME = "shared.system.technicalServerName";
-    private static volatile Optional<String> cachedTenantId;
+    private static final AtomicReference<String> CACHED_TENANT_ID = new AtomicReference<>();
+    private static final AtomicBoolean TENANT_ID_RESOLVED = new AtomicBoolean();
 
     private TenantIdProvider() {
     }
@@ -31,11 +34,19 @@ public final class TenantIdProvider {
         if (!ConstantValues.tenantIdHeaderEnabled.getBoolean() || !AolUtils.isAol()) {
             return Optional.empty();
         }
-        if (cachedTenantId != null) {
-            return cachedTenantId;
+        if (!TENANT_ID_RESOLVED.get()) {
+            CACHED_TENANT_ID.set(ArtifactoryHome.get().getSysConfig()
+                    .get(SHARED_SYSTEM_TECHNICAL_SERVER_NAME).orElse(null));
+            TENANT_ID_RESOLVED.set(true);
         }
-        cachedTenantId = ArtifactoryHome.get().getSysConfig()
-                .get(SHARED_SYSTEM_TECHNICAL_SERVER_NAME);
-        return cachedTenantId;
+        return Optional.ofNullable(CACHED_TENANT_ID.get());
+    }
+
+    /**
+     * Forgets the resolved tenant ID, so the next call resolves it again (tests only).
+     */
+    static void resetCache() {
+        TENANT_ID_RESOLVED.set(false);
+        CACHED_TENANT_ID.set(null);
     }
 }

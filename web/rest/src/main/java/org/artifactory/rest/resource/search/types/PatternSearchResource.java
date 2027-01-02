@@ -96,6 +96,9 @@ public class PatternSearchResource {
                             "change the default timeout."
             );
         } catch (Exception e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
             String errorMessage =
                     String.format("Error occurred while searching for artifacts matching the pattern '%s': %s", pattern,
                             e.getMessage());

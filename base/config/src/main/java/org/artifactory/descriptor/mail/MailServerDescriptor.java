@@ -59,9 +59,7 @@ public class MailServerDescriptor implements Descriptor {
     private String artifactoryUrl;
     private boolean tls;
     private boolean ssl;
-    @NotUnicode
     public static final String MAIL_BASE_URL_NOT_CONFIGURED_LINK = "/artifactory_url_not_set_in_mail_config";
-    @NotUnicode
     public static final String MAIL_BASE_URL_NOT_CONFIGURED_TITLE = "\"Artifactory Url not set in mail config\"";
 
     public boolean isEnabled() {

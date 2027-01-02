@@ -66,9 +66,6 @@ public class CreateReverseProxyService extends ReverseProxyServiceBase implement
         AolUtils.assertNotAol("CreateReverseProxy");
         ReverseProxyDescriptorModel descriptor = (ReverseProxyDescriptorModel) request.getImodel();
         ReverseProxyDescriptor reverseProxyDescriptor = modelToDescriptor(descriptor);
-        if (reverseProxyDescriptor == null) {
-            return;
-        }
         addNewReverseProxy(reverseProxyDescriptor);
         updateResponse(response, reverseProxyDescriptor);
     }

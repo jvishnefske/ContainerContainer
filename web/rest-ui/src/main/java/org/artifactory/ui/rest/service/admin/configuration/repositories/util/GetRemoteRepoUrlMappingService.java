@@ -32,7 +32,6 @@ import org.springframework.stereotype.Component;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentMap;
-import java.util.stream.Collectors;
 
 /**
  * Maps all available urls FOR P2 ONLY (filtered by maven types)
@@ -51,8 +50,7 @@ public class GetRemoteRepoUrlMappingService implements RestService<Map<String, S
         repositoryConfigService.getRepoConfigsByType(RepoDetailsType.REMOTE).parallelStream()
                 .map(repoConfig -> (RemoteRepoConfig) repoConfig)
                 .filter(repoDesc -> repoDesc.getPackageType().isMavenGroup())
-                .map(repoDesc -> repoKeyToUrl.put(repoDesc.getKey(), repoDesc.getRepoTypeConfig().getUrl()))
-                .collect(Collectors.toList());
+                .forEach(repoDesc -> repoKeyToUrl.put(repoDesc.getKey(), repoDesc.getRepoTypeConfig().getUrl()));
         response.iModel(repoKeyToUrl);
     }
 }

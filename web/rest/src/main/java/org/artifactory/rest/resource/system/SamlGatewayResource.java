@@ -95,10 +95,8 @@ public class SamlGatewayResource {
     @RolesAllowed(AuthorizationService.ROLE_ADMIN)
     public Response getSamlInfo(@QueryParam("service_url") String serviceUrl) {
         SamlSsoAddon samlSsoAddon = addonsManager.addonByType(SamlSsoAddon.class);
-        SamlSetting samlSettings = accessService.getSamlSettings();
         SamlInfoResponse info = new SamlInfoResponse();
-        String samlLinkIfEnable =
-                samlSettings == null ? "" : samlSsoAddon.getSamlLoginIdentityProviderUrl(request, null);
+        String samlLinkIfEnable = samlSsoAddon.getSamlLoginIdentityProviderUrl(request, null);
         if (StringUtils.isEmpty(samlLinkIfEnable)) {
             log.debug("SAML link was not found for request '{}' and service_url param '{}'", request.getRequestURI(),
                     serviceUrl);

@@ -24,6 +24,7 @@ import org.artifactory.api.rest.replication.ReplicationEnableDisableRequest;
 import org.artifactory.descriptor.config.CentralConfigDescriptor;
 import org.artifactory.descriptor.config.MutableCentralConfigDescriptor;
 import org.artifactory.descriptor.replication.ReplicationBaseDescriptor;
+import org.artifactory.model.RemoteRepoConfig;
 import org.artifactory.rest.http.request.ArtifactoryRestRequest;
 import org.artifactory.rest.http.response.IResponse;
 import org.artifactory.util.PathMatcher;
@@ -31,6 +32,7 @@ import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
+import jakarta.annotation.Nullable;
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
@@ -66,13 +68,16 @@ public class EnableDisableReplicationsService extends BaseReplicationService {
                         request));
     }
 
+    @Nullable
     private String getRemoteUrl(String repoKey) {
-        return repositoryService.remoteRepoConfigByKey(repoKey).getRepoTypeConfig().getUrl();
+        RemoteRepoConfig remoteRepoConfig = repositoryService.remoteRepoConfigByKey(repoKey);
+        return remoteRepoConfig == null ? null : remoteRepoConfig.getRepoTypeConfig().getUrl();
     }
 
-    private void enableOrDisable(ReplicationBaseDescriptor replication, String url,
+    private void enableOrDisable(ReplicationBaseDescriptor replication, @Nullable String url,
             ReplicationEnableDisableRequest request) {
-        if (PathMatcher.matches(url, request.getInclude(), request.getExclude(), false)) {
+        // a replication of a repository without a configuration has no URL to match
+        if (url != null && PathMatcher.matches(url, request.getInclude(), request.getExclude(), false)) {
             replication.setEnabled(request.isEnable());
         }
     }

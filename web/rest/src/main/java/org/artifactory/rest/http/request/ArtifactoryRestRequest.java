@@ -82,8 +82,7 @@ public class ArtifactoryRestRequest {
         String value = "";
         List<String> valueList = uriInfo.getQueryParameters().get(key);
         if (valueList != null && !valueList.isEmpty()) {
-            String currentValue = valueList.get(0);
-            value = (currentValue == null) ? currentValue : currentValue;
+            value = valueList.get(0);
         }
         return value;
     }

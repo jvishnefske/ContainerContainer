@@ -21,6 +21,7 @@
 package org.artifactory.rest.common.service.admin.advance.sumologic;
 
 import org.apache.commons.lang3.StringUtils;
+import org.artifactory.api.security.AuthenticatedUsers;
 import org.artifactory.api.config.CentralConfigService;
 import org.artifactory.api.security.UserGroupService;
 import org.artifactory.descriptor.config.CentralConfigDescriptor;
@@ -58,7 +59,7 @@ public class RefreshSumoLogicTokenService implements RestService {
     @Override
     public void execute(ArtifactoryRestRequest request, RestResponse response) {
         try {
-            String username = userGroupService.currentUser().getUsername();
+            String username = AuthenticatedUsers.require(userGroupService).getUsername();
             String accessToken = sumoLogicService.refreshToken(username);
             CentralConfigDescriptor configDescriptor = centralConfigService.getDescriptor();
             SumoLogicConfigDescriptor sumoLogicConfig = configDescriptor.getSumoLogicConfig();

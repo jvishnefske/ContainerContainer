@@ -8,6 +8,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 class SqlStorageSessionTest {
 
@@ -29,7 +30,7 @@ class SqlStorageSessionTest {
         SqlStorageSession session = new SqlStorageSession();
         SessionResource resource = session.getOrCreateResource(TestSessionResource.class);
         SessionResource sameResource = session.getOrCreateResource(TestSessionResource.class);
-        assert resource == sameResource;
+        assertSame(resource, sameResource);
     }
 
     private void setResourceManager(SqlStorageSession session, SessionResourceManager resourceManager) {

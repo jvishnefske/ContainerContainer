@@ -45,6 +45,7 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.LongConsumer;
 
@@ -60,9 +61,9 @@ public class JerseyArtifactoryResponse extends ArtifactoryResponseBase {
     // reference ensuring we will consume the stream. In case of leak, printing this exception will reveal the
     //originator
     final private Exception createdTraceException;
-    volatile MustBeConsumed mustConsume = null;
+    private final AtomicReference<MustBeConsumed<?>> mustConsume = new AtomicReference<>();
     // just for tests
-    volatile private Stats stats = null;
+    private final AtomicReference<Stats> stats = new AtomicReference<>();
     private final Map<String, String> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
 
     public boolean usingDetailedDebug() {
@@ -86,8 +87,9 @@ public class JerseyArtifactoryResponse extends ArtifactoryResponseBase {
 
     @Override
     public void sendStream(CountingInputStream is, LongConsumer callback) throws IOException {
-        this.mustConsume = new MustBeConsumedWithCallback(is, callback);
-        response.status(getStatus()).entity(this.mustConsume);
+        MustBeConsumed<?> entity = new MustBeConsumedWithCallback(is, callback);
+        mustConsume.set(entity);
+        response.status(getStatus()).entity(entity);
     }
 
     /**
@@ -97,17 +99,19 @@ public class JerseyArtifactoryResponse extends ArtifactoryResponseBase {
      */
     @Override
     public void sendStream(final InputStream is) throws IOException {
-        this.mustConsume = new MustBeConsumed(is);
-        response.status(getStatus()).entity(this.mustConsume);
+        MustBeConsumed<?> entity = new MustBeConsumed<>(is);
+        mustConsume.set(entity);
+        response.status(getStatus()).entity(entity);
     }
 
     /**
      * Consume stream
      */
     private void consumeStream(boolean consumed) throws IOException {
-        InputStream is = mustConsume != null ? mustConsume.is : null;
+        MustBeConsumed<?> current = mustConsume.get();
+        InputStream is = current != null ? current.is : null;
         if (is != null) {
-            Stats lstats = stats;
+            Stats lstats = stats.get();
             try {
                 if (is.available() != 0) {
                     if (lstats != null) {
@@ -130,7 +134,7 @@ public class JerseyArtifactoryResponse extends ArtifactoryResponseBase {
             if (lstats != null) {
                 lstats.closed();
             }
-            mustConsume = null;
+            mustConsume.set(null);
         }
     }
 
@@ -194,7 +198,7 @@ public class JerseyArtifactoryResponse extends ArtifactoryResponseBase {
     @Override
     protected void finalize() throws Throwable {
         checkWarnUnconsumedStream();
-        IOUtils.closeQuietly(mustConsume);
+        IOUtils.closeQuietly(mustConsume.get());
         super.finalize();
     }
 
@@ -202,8 +206,8 @@ public class JerseyArtifactoryResponse extends ArtifactoryResponseBase {
      * Method reporting
      */
     private void checkWarnUnconsumedStream() {
-        if (mustConsume != null) {
-            Stats lstats = stats;
+        if (mustConsume.get() != null) {
+            Stats lstats = stats.get();
             if (lstats != null) {
                 lstats.unconsumedFinalized();
             }
@@ -368,7 +372,7 @@ public class JerseyArtifactoryResponse extends ArtifactoryResponseBase {
         // NOP, we use Jersey's StreamingOutput so cannot close here
         // done by finalizer
         // temporary till we fix the Download service head treatment.
-        if (mustConsume == null) {
+        if (mustConsume.get() == null) {
             try {
                 closeable.close();
             } catch (IOException e) {
@@ -392,14 +396,15 @@ public class JerseyArtifactoryResponse extends ArtifactoryResponseBase {
      * for tests
      */
     public void setStatsForTests(Stats stats) {
-        this.stats = stats;
+        this.stats.set(stats);
     }
 
     /**
      * Used in tests
      */
     public boolean isClosed() {
-        return mustConsume == null || mustConsume.is == null;
+        MustBeConsumed<?> current = mustConsume.get();
+        return current == null || current.is == null;
     }
 
     /**
@@ -407,8 +412,9 @@ public class JerseyArtifactoryResponse extends ArtifactoryResponseBase {
      */
     public void release() {
         try {
-            if (this.mustConsume != null) {
-                this.mustConsume.close();
+            MustBeConsumed<?> current = mustConsume.get();
+            if (current != null) {
+                current.close();
             }
         } catch (IOException e) {
             throw new RuntimeException(e);

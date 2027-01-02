@@ -60,6 +60,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -249,13 +250,15 @@ public class UpdateRepoConfigHelper {
         log.debug("Updating P2 config for repo {}", virtualRepoConfig.getKey());
         //Preserve all already-aggregated virtual repos this repo might have for backwards compatibility although
         // we don't allow adding new ones anymore, and append to the ones returned by the P2 config logic
-        List<String> reposToAdd = repoService.virtualRepoConfigByKey(virtualRepoConfig.getKey())
-                .getRepoTypeConfig().getRepositoryRefs().stream()
-                .map(repoService::repoConfigByKey)
-                .filter(Objects::nonNull)
-                .filter(aggregatedRepo -> !aggregatedRepo.isReal())
-                .map(RepoConfig::getKey)
-                .collect(Collectors.toList());
+        VirtualRepoConfig existingRepoConfig = repoService.virtualRepoConfigByKey(virtualRepoConfig.getKey());
+        // a repository that does not exist yet has no aggregated virtual repos to preserve
+        List<String> reposToAdd = existingRepoConfig == null ? new ArrayList<>() :
+                existingRepoConfig.getRepoTypeConfig().getRepositoryRefs().stream()
+                        .map(repoService::repoConfigByKey)
+                        .filter(Objects::nonNull)
+                        .filter(aggregatedRepo -> !aggregatedRepo.isReal())
+                        .map(RepoConfig::getKey)
+                        .collect(Collectors.toList());
         List<RemoteRepoConfig> remoteRepoConfigs = repositoryService.getRemoteRepoConfigs();
         reposToAdd.addAll(creator
                 .validateAndCreateP2ConfigRepos(configDescriptor, virtualRepoConfig, requestedRepos,

@@ -26,6 +26,7 @@ import org.slf4j.LoggerFactory;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /**
@@ -70,7 +71,7 @@ public class InitialSetupFilter extends DelayedFilterBase {
 
     private final Supplier<Optional<AdminBootstrapService>> explicitLookup;
     private final Supplier<Optional<Boolean>> explicitEmbeddedMode;
-    private volatile AdminBootstrapService service;
+    private final AtomicReference<AdminBootstrapService> service = new AtomicReference<>();
     private volatile boolean open;
 
     /** Creates the filter that finds the bootstrap service in the Artifactory application context. */
@@ -161,13 +162,13 @@ public class InitialSetupFilter extends DelayedFilterBase {
     }
 
     private Optional<AdminBootstrapService> findService() {
-        AdminBootstrapService found = service;
+        AdminBootstrapService found = service.get();
         if (found != null) {
             return Optional.of(found);
         }
         Optional<AdminBootstrapService> looked = explicitLookup != null ? explicitLookup.get()
                 : AdminBootstrapService.lookup(getArtifactoryContext());
-        looked.ifPresent(s -> service = s);
+        looked.ifPresent(service::set);
         return looked;
     }
 

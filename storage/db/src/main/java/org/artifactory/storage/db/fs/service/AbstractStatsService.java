@@ -22,7 +22,6 @@ package org.artifactory.storage.db.fs.service;
 
 import com.google.common.base.Strings;
 import com.google.common.collect.Maps;
-import org.apache.commons.collections4.MapUtils;
 import org.artifactory.addon.AddonsManager;
 import org.artifactory.addon.smartrepo.SmartRepoAddon;
 import org.artifactory.api.context.ContextHelper;
@@ -70,7 +69,7 @@ public abstract class AbstractStatsService {
 
     public static final int DEFAULT_NB_STATS_SAVED_PER_TX = 30;
     private static final Logger log = LoggerFactory.getLogger(AbstractStatsService.class);
-    private ConcurrentMap<RepoPath, StatsEvent> statsEvents = Maps.newConcurrentMap();
+    private final ConcurrentMap<RepoPath, StatsEvent> statsEvents = Maps.newConcurrentMap();
 
     @Autowired
     private StatsDao statsDao;
@@ -112,6 +111,7 @@ public abstract class AbstractStatsService {
             }
         } catch (InterruptedException e) {
             log.error("Interrupted while waiting for stats flush", e);
+            Thread.currentThread().interrupt();
             return;
         }
 
@@ -227,7 +227,7 @@ public abstract class AbstractStatsService {
     }
 
     private void flushStatsToMetadataServer() {
-        if (!MapUtils.isEmpty(statsEvents)) {
+        if (!statsEvents.isEmpty()) {
             publisher.publishEvent(new UpdateArtifactStatsEvent(this, calculateMetadataStats()));
         }
     }

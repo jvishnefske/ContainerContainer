@@ -113,6 +113,10 @@ public class HuggingFacePathUtil {
             case GENERIC -> {
                 // model/dataset should be added to the path after timestamp. Find the position of the timestamp.
                 int timestampPosition = findTimestampPosition(tokens);
+                if (timestampPosition < 1) {
+                    // isPathMatchingOldLayout() already requires a timestamp after the first segment
+                    throw new IllegalStateException("Path " + path + " has no timestamp segment");
+                }
                 for (int i = 0; i < timestampPosition - 1; i++) {
                     newPath.append(tokens[i]).append(File.separator);
                 }

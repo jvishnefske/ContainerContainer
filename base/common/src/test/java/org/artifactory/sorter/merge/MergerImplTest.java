@@ -24,8 +24,8 @@ import java.util.PriorityQueue;
 import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.doNothing;
@@ -111,22 +111,18 @@ public class MergerImplTest extends ArtifactoryHomeBoundTest {
     }
 
     @Test
-    public void testErrorsWhileInitializeUsingParser() {
+    public void testErrorsWhileInitializeUsingParser() throws IOException {
         Random random = new Random();
         File file = new File(tempWorkDir + "/" + random.nextInt(Integer.MAX_VALUE) + ".json");
-        try {
-            objectMapper.writeValue(file, "{}");
-            JsonParser parser = mock(JsonParser.class);
-            MappingJsonFactory jsonFactoryMock = mock(MappingJsonFactory.class);
-            when(objectMapper.getFactory()).thenReturn(jsonFactoryMock);
-            when(jsonFactoryMock.createParser((FileInputStream) any())).thenReturn(parser);
-            when(parser.nextToken()).thenThrow(new IOException());
-            merger.initialize(List.of(file));
-            fail("should have thrown exception");
-        } catch (Exception e) {
-            assertTrue(e instanceof IOException);
-            assertTrue(file.delete());
-        }
+        objectMapper.writeValue(file, "{}");
+        JsonParser parser = mock(JsonParser.class);
+        MappingJsonFactory jsonFactoryMock = mock(MappingJsonFactory.class);
+        when(objectMapper.getFactory()).thenReturn(jsonFactoryMock);
+        when(jsonFactoryMock.createParser((FileInputStream) any())).thenReturn(parser);
+        when(parser.nextToken()).thenThrow(new IOException());
+        List<File> files = List.of(file);
+        assertThrows(IOException.class, () -> merger.initialize(files));
+        assertTrue(file.delete());
     }
 
     @Test

@@ -2,7 +2,6 @@ package org.artifactory.logging.throttle;
 
 import org.slf4j.Marker;
 
-import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
@@ -16,7 +15,7 @@ public class LogThrottleMarker implements Marker {
 
     private final String markerName;
 
-    private volatile List<Marker> referencedMarkersList;
+    private final List<Marker> referencedMarkersList = new CopyOnWriteArrayList<>();
 
     LogThrottleMarker(String name) {
         this.markerName = Objects.requireNonNull(name);
@@ -41,23 +40,12 @@ public class LogThrottleMarker implements Marker {
             return;
         }
 
-        if (referencedMarkersList == null) {
-            synchronized (this) {
-                if (referencedMarkersList == null) {
-                    referencedMarkersList = new CopyOnWriteArrayList<>();
-                }
-            }
-        }
         referencedMarkersList.add(reference);
     }
 
     @Override
     public boolean remove(Marker reference) {
-        if (referencedMarkersList != null) {
-            return referencedMarkersList.remove(reference);
-        } else {
-            return false;
-        }
+        return referencedMarkersList.remove(reference);
     }
 
     @Override
@@ -67,16 +55,12 @@ public class LogThrottleMarker implements Marker {
 
     @Override
     public boolean hasReferences() {
-        return referencedMarkersList != null && !referencedMarkersList.isEmpty();
+        return !referencedMarkersList.isEmpty();
     }
 
     @Override
     public Iterator<Marker> iterator() {
-        if (referencedMarkersList == null) {
-            return Collections.emptyIterator();
-        } else {
-            return referencedMarkersList.iterator();
-        }
+        return referencedMarkersList.iterator();
     }
 
     @Override

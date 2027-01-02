@@ -184,6 +184,9 @@ public class AqlQueryStreamService {
             responses.add(remoteResponse.get());
             return responses;
         } catch (InterruptedException | ExecutionException e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
             // since a part of the response has failed, need to make sure that successful parts are closed to avoid
             // db connection leak
             responses.forEach(streamerResponse -> IOUtils.closeQuietly(streamerResponse, null));
@@ -269,6 +272,9 @@ public class AqlQueryStreamService {
                     responses.add(remoteResponse.get());
                 }
             } catch (InterruptedException | ExecutionException e) {
+                if (e instanceof InterruptedException) {
+                    Thread.currentThread().interrupt();
+                }
                 log.error("Transitive AQL query has failed to process, the following query: {} with error: {}",
                         aqlQuery.toNative(), e.getMessage());
                 log.debug("Transitive AQL query has failed to process, the following query: {} with error: ",

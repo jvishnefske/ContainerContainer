@@ -76,6 +76,11 @@ public class GavcSearchControls extends SearchControlsBase {
         this.includeRemotes = gavcSearchControls.includeRemotes;
         this.includedProperty = gavcSearchControls.includedProperty;
         this.extensions = gavcSearchControls.extensions;
+        this.limitOverride = gavcSearchControls.limitOverride;
+        this.createBefore = gavcSearchControls.createBefore;
+        this.lastDownloadedBefore = gavcSearchControls.lastDownloadedBefore;
+        this.lastModifiedBefore = gavcSearchControls.lastModifiedBefore;
+        this.includedFolderPaths = gavcSearchControls.includedFolderPaths;
         setLimitSearchResults(gavcSearchControls.isLimitSearchResults());
     }
 

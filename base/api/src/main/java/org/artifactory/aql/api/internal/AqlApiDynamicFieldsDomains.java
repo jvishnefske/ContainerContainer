@@ -31,6 +31,7 @@ import org.joda.time.format.ISODateTimeFormat;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * @author Gidi Shabat
@@ -595,6 +596,28 @@ public class AqlApiDynamicFieldsDomains {
         @Override
         public AqlPhysicalFieldEnum getFieldEnum() {
             return this.fieldEnum;
+        }
+
+        /**
+         * Two comparators are equal when they refer to the same field in the same domains. The {@code equals(int)},
+         * {@code equals(long)}, {@code equals(DateTime)} and {@code equal(String)} overloads below are AQL "$eq"
+         * criteria builders, not equality checks.
+         */
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) {
+                return true;
+            }
+            if (o == null || getClass() != o.getClass()) {
+                return false;
+            }
+            AqlApiComparator<?> that = (AqlApiComparator<?>) o;
+            return fieldEnum == that.fieldEnum && domains.equals(that.domains);
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(fieldEnum, domains);
         }
 
         public AqlBase.CriteriaClause<T> matches(int value) {
