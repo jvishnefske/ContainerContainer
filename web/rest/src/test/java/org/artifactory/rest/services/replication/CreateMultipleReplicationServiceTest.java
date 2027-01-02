@@ -104,7 +104,7 @@ class CreateMultipleReplicationServiceTest extends ArtifactoryHomeBoundJUnitTest
         MutableCentralConfigDescriptor mutableCentralConfigDescriptor =
                 Mockito.mock(MutableCentralConfigDescriptor.class);
         when(centralConfigService.getMutableDescriptor()).thenReturn(mutableCentralConfigDescriptor);
-        doNothing().when(createMultipleReplicationService).addOrReplaceByRepoKeyAndUrl(any(), any());
+        doNothing().when(createMultipleReplicationService).addOrReplace(any(), any());
         try (MockedStatic<ReplicationConfigRequestHelper> replicationConfigRequestHelper =
                      mockStatic(ReplicationConfigRequestHelper.class)) {
             replicationConfigRequestHelper
