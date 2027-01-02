@@ -694,7 +694,7 @@ public class AccessFilter extends DelayedFilterBase implements SecurityListener 
 
     @VisibleForTesting
     static class AuthCacheKey {
-        private static final String EMPTY_HEADER = DigestUtils.sha1Hex("");
+        private static final String EMPTY_HEADER = DigestUtils.sha256Hex("");
 
         private final String hashedHeader;
         private final String ip;
@@ -703,13 +703,19 @@ public class AccessFilter extends DelayedFilterBase implements SecurityListener 
             if (header == null) {
                 this.hashedHeader = EMPTY_HEADER;
             } else {
-                this.hashedHeader = DigestUtils.sha1Hex(header);
+                this.hashedHeader = DigestUtils.sha256Hex(header);
             }
             this.ip = ip;
         }
 
         boolean hasEmptyHeader() {
             return this.hashedHeader.equals(EMPTY_HEADER);
+        }
+
+        /** The SHA-256 (hex) of the authorization header: the cache never holds the credentials themselves. */
+        @VisibleForTesting
+        String hashedHeader() {
+            return hashedHeader;
         }
 
         @Override

@@ -10,7 +10,7 @@ import org.jdom2.Namespace;
 
 import java.util.Locale;
 
-import static org.artifactory.config.AccessConfigKeys.PASSWORD_SETTINGS_ENCRYPTION_POLICY;
+import static org.artifactory.config.AccessConfigKeys.ENCRYPTION_POLICY;
 import static org.artifactory.config.AccessConfigKeys.SECURITY;
 import static org.artifactory.config.AccessConfigKeys.SECURITY_PASSWORD_SETTINGS;
 
@@ -36,14 +36,14 @@ public class MovePasswordEncryptionPolicyToConfigServiceConverter implements Xml
     private void movePasswordSettings(Element security, Namespace namespace) {
         Element passwordSettings = security.getChild(SECURITY_PASSWORD_SETTINGS, namespace);
         if (passwordSettings != null) {
-            if (passwordSettings.getChild(PASSWORD_SETTINGS_ENCRYPTION_POLICY, namespace) != null) {
+            if (passwordSettings.getChild(ENCRYPTION_POLICY, namespace) != null) {
                 EncryptionPolicy encryptionPolicy = EncryptionPolicy.valueOf(
-                        passwordSettings.getChild(PASSWORD_SETTINGS_ENCRYPTION_POLICY, namespace).getValue()
+                        passwordSettings.getChild(ENCRYPTION_POLICY, namespace).getValue()
                                 .toUpperCase(Locale.ROOT));
                 AccessConfigHolder.getInstance().addPasswordEncryptionPolicy(encryptionPolicy);
             }
-            passwordSettings.removeChild(PASSWORD_SETTINGS_ENCRYPTION_POLICY, namespace);
-            log.info("Successfully removed: {}", PASSWORD_SETTINGS_ENCRYPTION_POLICY);
+            passwordSettings.removeChild(ENCRYPTION_POLICY, namespace);
+            log.info("Successfully removed: {}", ENCRYPTION_POLICY);
         }
     }
 }

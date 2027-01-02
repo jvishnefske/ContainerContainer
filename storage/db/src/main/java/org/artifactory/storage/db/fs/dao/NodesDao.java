@@ -27,7 +27,6 @@ import jakarta.annotation.Nonnull;
 import jakarta.annotation.Nullable;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.codec.digest.DigestUtils;
 import org.artifactory.aql.model.AqlItemTypeEnum;
 import org.artifactory.checksum.ChecksumInfo;
 import org.artifactory.checksum.ChecksumType;
@@ -1045,8 +1044,9 @@ public class NodesDao extends BaseDao {
     }
 
     private String calcUniqueKey(String repo, String path, String name) {
+        // repo_path_checksum: stored, uniquely indexed and queryable in AQL, so it stays the SHA-1 of the path
         String key = repo + "/" + path + "/" + name;
-        return DigestUtils.sha1Hex(key.getBytes(StandardCharsets.UTF_8));
+        return ChecksumType.sha1.hexDigest(key.getBytes(StandardCharsets.UTF_8));
     }
 
     public boolean existsBySha1(String sha1) throws SQLException {

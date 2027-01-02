@@ -106,13 +106,13 @@ public class ArtifactoryUpdatesServiceImpl implements ArtifactoryUpdatesService 
     }
 
     /**
-     * Generate unique message id.
+     * Generate unique message id (URL-safe Base64 of the body's SHA-256, unpadded).
      *
      * @param body message body
      * @return unique message id
      */
-    private String messageId(String body) {
-        return new String(Base64.encodeBase64(DigestUtils.md5(body)), Charsets.UTF_8)
+    static String messageId(String body) {
+        return new String(Base64.encodeBase64(DigestUtils.sha256(body)), Charsets.UTF_8)
                 .replaceAll("=", "").replaceAll("\\+", "-").replaceAll("/", "_");
     }
 

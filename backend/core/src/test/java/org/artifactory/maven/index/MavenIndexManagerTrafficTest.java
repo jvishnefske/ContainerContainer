@@ -62,6 +62,8 @@ public class MavenIndexManagerTrafficTest extends ArtifactoryHomeBoundTest {
     public void loadIndex() throws IOException, RepoRejectException {
         TrafficService trafficService = Mockito.mock(TrafficService.class);
         when(context.beanForType(TrafficService.class)).thenReturn(trafficService);
+        // the downloaded index is staged in Artifactory's temp work dir
+        when(context.getArtifactoryHome()).thenReturn(getBound());
         InternalRepositoryService repositoryService = createRepositoryServiceMock();
         when(context.beanForType(InternalRepositoryService.class)).thenReturn(repositoryService);
         RemoteRepo repo = createRepositoryMock();

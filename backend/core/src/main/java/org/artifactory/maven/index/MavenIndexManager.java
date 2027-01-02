@@ -147,7 +147,7 @@ public class MavenIndexManager {
                         return true;
                     }
                     //Save into temp files
-                    tempIndex = File.createTempFile(MavenNaming.NEXUS_INDEX_GZ, null);
+                    tempIndex = File.createTempFile(MavenNaming.NEXUS_INDEX_GZ, null, tempWorkDir());
                     fos = new FileOutputStream(tempIndex);
                     copyLarge(remoteIndexHandle.getInputStream(), fos);
                 } finally {
@@ -162,7 +162,7 @@ public class MavenIndexManager {
                 fos = null;
                 try {
                     remotePropertiesHandle = remoteRepo.downloadResource(MavenNaming.NEXUS_INDEX_PROPERTIES_PATH);
-                    tempProperties = File.createTempFile(MavenNaming.NEXUS_INDEX_PROPERTIES, null);
+                    tempProperties = File.createTempFile(MavenNaming.NEXUS_INDEX_PROPERTIES, null, tempWorkDir());
                     fos = new FileOutputStream(tempProperties);
                     copyLarge(remotePropertiesHandle.getInputStream(), fos);
                 } finally {
@@ -362,5 +362,10 @@ public class MavenIndexManager {
             return false;
         }
         return true;
+    }
+
+    /** Artifactory's own temp work dir, so downloaded indexes never sit in the shared system temp dir. */
+    private static File tempWorkDir() {
+        return ContextHelper.get().getArtifactoryHome().getTempWorkDir();
     }
 }

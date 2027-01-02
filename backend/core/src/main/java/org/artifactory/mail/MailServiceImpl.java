@@ -136,9 +136,7 @@ public class MailServiceImpl implements MailService {
         //Enable SSL if set
         boolean useSsl = config.isUseSsl();
         if (useSsl) {
-            properties.put("mail.smtp.socketFactory.port", Integer.toString(config.getPort()));
-            properties.put("mail.smtp.socketFactory.class", "javax.net.ssl.SSLSocketFactory");
-            properties.put("mail.smtp.socketFactory.fallback", "false");
+            enableSmtps(properties, config.getPort());
             //Requires special protocol
             protocol = "smtps";
         }
@@ -250,5 +248,16 @@ public class MailServiceImpl implements MailService {
         if (config == null) {
             throw new EmailException("Mail server configuration cannot be null.");
         }
+    }
+
+    /**
+     * SMTP over implicit TLS on {@code port}: the server's certificate must match the configured host name
+     * (mail.smtp.ssl.checkserveridentity), so a certificate issued for another host is refused.
+     */
+    static void enableSmtps(Properties properties, int port) {
+        properties.put("mail.smtp.socketFactory.port", Integer.toString(port));
+        properties.put("mail.smtp.socketFactory.class", "javax.net.ssl.SSLSocketFactory");
+        properties.put("mail.smtp.socketFactory.fallback", "false");
+        properties.put("mail.smtp.ssl.checkserveridentity", "true");
     }
 }

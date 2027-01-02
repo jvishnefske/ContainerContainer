@@ -2426,7 +2426,7 @@ public class SecurityServiceImpl implements InternalSecurityService {
         try {
             if (unknownUsersCache.getIfPresent(userName) != null) {
                 log.debug("The user: '{}' is registered in unknown users cache, no password to expire ...", userName);
-                throw new UsernameNotFoundException(ERR_USER + userName + " does not exist");
+                throw unknownUserPasswordExpireFailure(userName);
             }
             UserInfo user = findUser(userName);
             if (!user.isCredentialsExpired()) {
@@ -2451,7 +2451,7 @@ public class SecurityServiceImpl implements InternalSecurityService {
         try {
             if (unknownUsersCache.getIfPresent(userName) != null) {
                 log.debug("The user: '{}' is registered in unknown users cache, no password to expire ...", userName);
-                throw new UsernameNotFoundException(ERR_USER + userName + " does not exist");
+                throw unknownUserPasswordExpireFailure(userName);
             }
             findUser(userName); // todo: [mp] use plain user fetch (rather than heavy groups join)
             userGroupStoreService.revalidatePassword(userName);
@@ -2463,6 +2463,16 @@ public class SecurityServiceImpl implements InternalSecurityService {
             log.debug("Cause: {}", e);
             throw new PasswordExpireException("Expiring password has failed, " + e.getMessage());
         }
+    }
+
+    /**
+     * The failure of expiring (or un-expiring) the password of a user known not to exist, as when the lookup finds no
+     * such user.
+     */
+    private static PasswordExpireException unknownUserPasswordExpireFailure(String userName) {
+        String message = ERR_USER + userName + " does not exist";
+        log.error(message);
+        return new PasswordExpireException("Expiring password has failed, " + message);
     }
 
     /**

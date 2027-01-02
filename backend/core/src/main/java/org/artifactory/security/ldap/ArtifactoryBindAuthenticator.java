@@ -181,7 +181,8 @@ public class ArtifactoryBindAuthenticator extends BindAuthenticator {
             // if all of the searches returned UsernameNotFoundException
             if (userSearches != null && notFoundCount == userSearches.size()) {
                 log.debug("The user: '{}' can't be found in LDAP search", username);
-                throw new UsernameNotFoundException("The user: '" + username + "' can't be found in LDAP search");
+                throw new LdapUserNotFoundException(
+                        messages.getMessage("BindAuthenticator.badCredentials", "Bad credentials"));
             }
             // user search didn't return UsernameNotFoundException in at least one search
             throw new BadCredentialsException(

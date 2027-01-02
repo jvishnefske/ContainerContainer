@@ -68,10 +68,9 @@ public class LoggingServiceImpl implements LoggingService {
                 if (existingLogbackFile.exists()) {
                     FileUtils.copyFile(existingLogbackFile, new File(targetEtcDir, "logback.original.xml"));
                 }
-                // Copy file into a temporary working directory
-                Path tempPath = Files
-                        .createTempDirectory(
-                                ThreadNameTraceUtil.getOriginalThreadName() + "-" + System.currentTimeMillis());
+                // Copy file into a temporary working directory under Artifactory's own temp dir, not the shared one
+                Path tempPath = Files.createTempDirectory(ArtifactoryHome.get().getTempWorkDir().toPath(),
+                        ThreadNameTraceUtil.getOriginalThreadName() + "-" + System.currentTimeMillis());
                 File workFile = new File(tempPath.toFile(), logFileToImport.getName());
                 FileUtils.copyFile(logFileToImport, workFile);
                 convertAndSave(workFile, settings);

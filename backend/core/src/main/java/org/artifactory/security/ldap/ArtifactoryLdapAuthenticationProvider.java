@@ -290,12 +290,13 @@ public class ArtifactoryLdapAuthenticationProvider extends ExternalProviderBase
     }
 
     /**
-     * Should not remove user's ldap-related groups in case of bad credentials, communication or timeout exception
+     * Should not remove user's ldap-related groups in case of bad credentials (other than a user no search finds),
+     * communication or timeout exception
      * {@see RTFACT-15394}
      */
     boolean shouldRemoveUserLdapRelatedGroups(RuntimeException e) {
         return ConstantValues.ldapCleanGroupOnFail.getBoolean() &&
-                !(e instanceof BadCredentialsException) &&
+                (e instanceof LdapUserNotFoundException || !(e instanceof BadCredentialsException)) &&
                 !(e instanceof CommunicationException) &&
                 !(e instanceof UncategorizedLdapException && e.getCause() != null &&
                         e.getCause().getMessage() != null &&

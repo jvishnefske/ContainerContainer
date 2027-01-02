@@ -32,7 +32,7 @@ public class AccessConfigKeys {
     public static final String OAUTH_PROVIDER_SETTINGS = "oauthProvidersSettings";
 
     // Directly under password settings
-    public static final String PASSWORD_SETTINGS_ENCRYPTION_POLICY = "encryptionPolicy";
+    public static final String ENCRYPTION_POLICY = "encryptionPolicy";
 
 
     // Directly under user lock policy

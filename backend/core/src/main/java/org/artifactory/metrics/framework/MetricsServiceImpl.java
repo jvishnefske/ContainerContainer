@@ -242,7 +242,7 @@ public class MetricsServiceImpl implements ContextCreationListener, MetricsServi
         Map<String, String> env = getEnvVarsForFilebeat(artifactoryHome, sysConfig);
         if (null != env && null != startCommand) {
             try {
-                ProcessBuilder builder = new ProcessBuilder("bash", "-c", startCommand, "&");
+                ProcessBuilder builder = new ProcessBuilder("/bin/bash", "-c", startCommand, "&");
                 builder.environment().putAll(env);
                 log.debug("Starting Filebeat.. {}", startCommand);
                 process = builder.start();

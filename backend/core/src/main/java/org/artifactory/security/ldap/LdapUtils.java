@@ -80,9 +80,8 @@ public class LdapUtils {
                 try {
                     removeUserLdapRelatedGroups(userGroupService.findUser(username), userGroupService);
                 } catch (UsernameNotFoundException e) {
+                    // Not known internally either: no synced groups to remove, and the same failure as below
                     log.trace("LDAP user: '{}' not found internally, skipping synced groups removal", username, e);
-                    log.debug("Can't reauthenticate LDAP for user: '{}': user is not found in LDAP", username);
-                    throw e;
                 }
             }
             String message = "Can't reauthenticate LDAP for user: '" + username +

@@ -46,7 +46,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.AuthenticationException;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.authentication.rememberme.RememberMeAuthenticationException;
 import org.springframework.stereotype.Service;
 
@@ -153,9 +152,10 @@ public class AccessUserPassAuthenticationProvider implements RealmAwareAuthentic
     public SimpleUser reauthenticateRememberMe(String username) {
         UserInfo user = userGroupStoreService.findUser(username);
         if (user == null) {
+            // Remember-me services treat this like any other invalid remember-me login: the cookie is dropped
             String errorMessage = "The user: '" + username + "' does not exist";
             log.debug(errorMessage);
-            throw new UsernameNotFoundException(errorMessage);
+            throw new RememberMeAuthenticationException(errorMessage);
         }
         boolean lockPolicyEnabled = accessService.getUserLockPolicyConfig().getAttempts() > 0;
         if (lockPolicyEnabled && ArtifactoryUserStatus.LOCKED.equals(user.getStatus())) {

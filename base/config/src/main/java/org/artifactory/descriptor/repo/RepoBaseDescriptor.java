@@ -20,11 +20,13 @@
 
 package org.artifactory.descriptor.repo;
 
+import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
 import org.artifactory.descriptor.Descriptor;
+import org.artifactory.descriptor.repo.releasebundle.ReleaseBundlesRepoDescriptor;
 import org.artifactory.model.RepoConfig;
 import org.artifactory.util.RepoLayoutUtils;
 import org.jfrog.common.config.diff.DiffElement;
@@ -48,7 +50,27 @@ import jakarta.xml.bind.annotation.XmlType;
         "ddebSupported", "cargoConfig", "primaryKeyPairDescriptor", "secondaryKeyPairDescriptor", "signedUrlTtl"},
         namespace = Descriptor.NS)
 @GenerateDiffFunction
-@JsonTypeInfo(use = JsonTypeInfo.Id.CLASS)
+// The type id is the class name ("@class", as the REST API has always returned it), but only these classes can be
+// read back: JSON can't make Jackson instantiate any other class.
+@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, property = "@class")
+@JsonSubTypes({
+        @JsonSubTypes.Type(value = LocalRepoDescriptor.class,
+                name = "org.artifactory.descriptor.repo.LocalRepoDescriptor"),
+        @JsonSubTypes.Type(value = LocalCacheRepoDescriptor.class,
+                name = "org.artifactory.descriptor.repo.LocalCacheRepoDescriptor"),
+        @JsonSubTypes.Type(value = FederatedRepoDescriptor.class,
+                name = "org.artifactory.descriptor.repo.FederatedRepoDescriptor"),
+        @JsonSubTypes.Type(value = ReleaseBundlesRepoDescriptor.class,
+                name = "org.artifactory.descriptor.repo.releasebundle.ReleaseBundlesRepoDescriptor"),
+        @JsonSubTypes.Type(value = SupportBundleRepoDescriptor.class,
+                name = "org.artifactory.descriptor.repo.SupportBundleRepoDescriptor"),
+        @JsonSubTypes.Type(value = TrashRepoDescriptor.class,
+                name = "org.artifactory.descriptor.repo.TrashRepoDescriptor"),
+        @JsonSubTypes.Type(value = HttpRepoDescriptor.class,
+                name = "org.artifactory.descriptor.repo.HttpRepoDescriptor"),
+        @JsonSubTypes.Type(value = VirtualRepoDescriptor.class,
+                name = "org.artifactory.descriptor.repo.VirtualRepoDescriptor")
+})
 public abstract class RepoBaseDescriptor implements RepoDescriptor {
 
     public static final long DEFAULT_SIGNED_URL_TTL = 90;

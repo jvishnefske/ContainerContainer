@@ -26,12 +26,12 @@ import com.google.common.collect.Multimap;
 import com.google.common.collect.SetMultimap;
 import jakarta.annotation.Nonnull;
 import jakarta.annotation.PostConstruct;
-import jakarta.xml.bind.DatatypeConverter;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import org.artifactory.api.context.ContextHelper;
 import org.artifactory.api.properties.PropertiesDiff;
 import org.artifactory.api.security.SecurityService;
+import org.artifactory.checksum.ChecksumType;
 import org.artifactory.common.ConstantValues;
 import org.artifactory.fs.ItemInfo;
 import org.artifactory.md.Properties;
@@ -58,8 +58,7 @@ import org.jfrog.rtfs.dto.properties.NodePropertyData;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -442,23 +441,14 @@ public class DbPropertiesServiceImpl implements PropertiesService {
         }
     }
 
+    /** props_md5 of node_meta_infos: stored and queryable in AQL, so it stays the MD5 of the sorted properties. */
     private String calcMd5ForProperties(Properties properties) {
-        MessageDigest md;
-
-        try {
-            final List<String> list = properties.entries().stream().map(a -> a.getKey() + a.getValue()).
-                    collect(Collectors.toList());
-            java.util.Collections.sort(list);
-            StringBuilder builder = new StringBuilder();
-            list.forEach(builder::append);
-            md = MessageDigest.getInstance("MD5");
-            md.update(builder.toString().getBytes());
-            byte[] digest = md.digest();
-            return DatatypeConverter
-                    .printHexBinary(digest).toLowerCase();
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("Failed to calculate MD5 for properties", e);
-        }
+        final List<String> list = properties.entries().stream().map(a -> a.getKey() + a.getValue()).
+                collect(Collectors.toList());
+        java.util.Collections.sort(list);
+        StringBuilder builder = new StringBuilder();
+        list.forEach(builder::append);
+        return ChecksumType.md5.hexDigest(builder.toString().getBytes(StandardCharsets.UTF_8));
     }
 
     private void createOrUpdateNodeMetaInfo(long nodeId, Properties properties) {

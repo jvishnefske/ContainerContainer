@@ -41,6 +41,7 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 import java.io.File;
 import java.io.InputStream;
+import java.nio.file.InvalidPathException;
 
 import static org.artifactory.rest.resource.release.AirGapReleaseBundleResource.PATH_ROOT;
 
@@ -213,10 +214,10 @@ public class AirGapReleaseBundleResource {
 
         AolUtils.assertNotAol("Import release bundle");
         File baseImportDir = ContextHelper.get().getArtifactoryHome().getImportDir();
-        File importFile = new File(baseImportDir, importFileName);
+        File importFile = resolveImportFile(importFileName, baseImportDir);
 
         try {
-            validateImportFromFileSystemRequest(importFileName, baseImportDir, importFile);
+            validateImportFromFileSystemRequest(importFileName, importFile);
         } catch (NotFoundException e) {
             return propagateOrRethrowIfNeeded(importFileName, dryRun, propagate, e);
         }
@@ -252,22 +253,32 @@ public class AirGapReleaseBundleResource {
         }
     }
 
-    private void validateImportFromFileSystemRequest(
-            @NonNull String importFileName,
-            @NonNull File baseImportDir,
-            @NonNull File importFile) {
-
+    /**
+     * The file {@code importFileName} directly under {@code baseImportDir}. A name that is empty, absolute, or has any
+     * path element (a sub directory, {@code .} or {@code ..}) is refused before anything on disk is looked at.
+     */
+    static File resolveImportFile(@NonNull String importFileName, @NonNull File baseImportDir) {
         if (importFileName.isEmpty()) {
             throw new BadRequestException("Please specify a proper import file name");
         }
-
-        // prevent directory usage
-        if (!importFile.getParentFile().equals(baseImportDir)) {
-            throw new BadRequestException(
-                    "The file: '" + importFileName +
-                            "' must be located directly under the Artifactory import directory");
+        String outsideImportDir = "The file: '" + importFileName +
+                "' must be located directly under the Artifactory import directory";
+        java.nio.file.Path base = baseImportDir.toPath().toAbsolutePath().normalize();
+        java.nio.file.Path importPath;
+        try {
+            importPath = base.resolve(importFileName).normalize();
+        } catch (InvalidPathException e) {
+            throw new BadRequestException(outsideImportDir);
         }
+        // prevent directory usage
+        if (!importPath.startsWith(base) || !base.equals(importPath.getParent())
+                || !importFileName.equals(importPath.getFileName().toString())) {
+            throw new BadRequestException(outsideImportDir);
+        }
+        return importPath.toFile();
+    }
 
+    private void validateImportFromFileSystemRequest(@NonNull String importFileName, @NonNull File importFile) {
         if (!importFile.exists()) {
             throw new NotFoundException("File: '" + importFileName + "' not found");
         } else if (!importFile.isFile()) {
