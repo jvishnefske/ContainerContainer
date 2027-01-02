@@ -63,13 +63,7 @@ public abstract class ItemInfoImpl implements InternalItemInfo {
     }
 
     ItemInfoImpl(RepoPath repoPath) {
-        Objects.requireNonNull(repoPath, "RepoPath cannot be null");
-        if (isFolder()) {
-            this.repoPath = RepoPathUtils.toFolderRepoPath(repoPath);
-        } else {
-            this.repoPath = RepoPathUtils.toFileRepoPath(repoPath);
-        }
-        this.name = repoPath.getName();
+        initRepoPath(repoPath);
         this.created = currentTimeSupplier.getAsLong();
         this.lastModified = this.created;
     }
@@ -80,10 +74,21 @@ public abstract class ItemInfoImpl implements InternalItemInfo {
     }
 
     ItemInfoImpl(org.artifactory.fs.ItemInfo info) {
-        this(info.getRepoPath(), info.getId());
+        initRepoPath(info.getRepoPath());
+        this.id = info.getId();
         this.created = ItemInfoUtils.isUpdateCreatedTimestampOnCopyOrMoveEnabled()
                 ? currentTimeSupplier.getAsLong() : info.getCreated();
         setLastModified(info.getLastModified());
+    }
+
+    private void initRepoPath(RepoPath repoPath) {
+        Objects.requireNonNull(repoPath, "RepoPath cannot be null");
+        if (isFolder()) {
+            this.repoPath = RepoPathUtils.toFolderRepoPath(repoPath);
+        } else {
+            this.repoPath = RepoPathUtils.toFileRepoPath(repoPath);
+        }
+        this.name = repoPath.getName();
     }
 
     @Override

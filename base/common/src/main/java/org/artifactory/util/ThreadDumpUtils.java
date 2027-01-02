@@ -68,6 +68,9 @@ public class ThreadDumpUtils {
                     }
                 }
             }
+        } catch (InterruptedException e) {
+            log.info("Could not dump threads", e);
+            Thread.currentThread().interrupt();
         } catch (Exception e) {
             log.info("Could not dump threads", e);
         }

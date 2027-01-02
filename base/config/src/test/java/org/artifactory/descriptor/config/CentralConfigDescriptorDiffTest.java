@@ -346,7 +346,7 @@ public class CentralConfigDescriptorDiffTest {
 
     private <T> void applyOnEachField(CentralConfigDescriptorImpl rootObject, Class<T> clazz, T object,
             String fieldPrefix, List<String> validates, List<String> ignores) {
-        if (clazz.getSimpleName().equals("Class")) {
+        if (Class.class.equals(clazz)) {
             return;
         }
 

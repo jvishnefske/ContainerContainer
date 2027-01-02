@@ -24,6 +24,7 @@ import org.artifactory.api.rest.replication.ReplicationEnableDisableRequest;
 import org.artifactory.descriptor.config.CentralConfigDescriptor;
 import org.artifactory.descriptor.config.MutableCentralConfigDescriptor;
 import org.artifactory.descriptor.replication.ReplicationBaseDescriptor;
+import org.artifactory.model.RemoteRepoConfig;
 import org.artifactory.rest.http.request.ArtifactoryRestRequest;
 import org.artifactory.rest.http.response.IResponse;
 import org.artifactory.util.PathMatcher;
@@ -62,12 +63,14 @@ public class EnableDisableReplicationsService extends BaseReplicationService {
     private void handleRemoteReplications(ReplicationEnableDisableRequest request, CentralConfigDescriptor descriptor) {
         descriptor.getRemoteReplications().stream()
                 .filter(remoteReplicationDescriptor -> isAdminForRepo(remoteReplicationDescriptor.getRepoKey()))
-                .forEach(replication -> enableOrDisable(replication, getRemoteUrl(replication.getRepoKey()),
-                        request));
-    }
-
-    private String getRemoteUrl(String repoKey) {
-        return repositoryService.remoteRepoConfigByKey(repoKey).getRepoTypeConfig().getUrl();
+                .forEach(replication -> {
+                    RemoteRepoConfig remoteRepoConfig =
+                            repositoryService.remoteRepoConfigByKey(replication.getRepoKey());
+                    // a replication of a remote repository without a configuration has no URL to match
+                    if (remoteRepoConfig != null) {
+                        enableOrDisable(replication, remoteRepoConfig.getRepoTypeConfig().getUrl(), request);
+                    }
+                });
     }
 
     private void enableOrDisable(ReplicationBaseDescriptor replication, String url,

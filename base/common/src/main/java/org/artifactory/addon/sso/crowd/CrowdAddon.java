@@ -30,6 +30,7 @@ import jakarta.annotation.Nullable;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.rmi.RemoteException;
+import java.util.Collections;
 import java.util.Set;
 
 /**
@@ -96,7 +97,8 @@ public interface CrowdAddon extends Addon {
      * will be returned.
      */
     default Set<CrowdExtGroup> findCrowdExtGroups(String username, CrowdSetting currentCrowdSettings) {
-        return null;
+        // without the Crowd addon there are no Crowd groups
+        return Collections.emptySet();
     }
 
     default void testCrowdConnection(CrowdSetting crowdSettings) throws Exception {

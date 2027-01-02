@@ -107,7 +107,6 @@ public class CopyArtifactService extends BaseCopyMoveArtifactService {
      * @param copyArtifact        - copy action model
      */
     private void copyArtifact(RestResponse artifactoryResponse, CopyMoveArtifact copyArtifact) {
-        ExecutorService exec = createExecutorService("copy-operation");
         RepoPath sourcePath = repositoryService
                 .getItemInfo(InternalRepoPathFactory.create(copyArtifact.getRepoKey(), copyArtifact.getPath()))
                 .getRepoPath();
@@ -116,6 +115,7 @@ public class CopyArtifactService extends BaseCopyMoveArtifactService {
         Callable<MoveMultiStatusHolder> task = new ArtifactoryCallable<>(
                 new DoInBackground(copyArtifact, sourcePath, targetPath),
                 ContextHelper.get(), AuthenticationHelper.getAuthentication());
+        ExecutorService exec = createExecutorService("copy-operation");
         try {
             Future<MoveMultiStatusHolder> future = exec.submit(task);
 
@@ -132,7 +132,10 @@ public class CopyArtifactService extends BaseCopyMoveArtifactService {
             MoveMultiStatusHolder copyStatus = future.get(TIMEOUT, TimeUnit.SECONDS);
 
             updateResponseData(artifactoryResponse, copyArtifact, copyStatus);
-        } catch (InterruptedException | ExecutionException e) {
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Copy operation failed.", e);
+        } catch (ExecutionException e) {
             if (e.getCause() instanceof UnifiedEventException unifiedEventException) {
                 throw unifiedEventException;
             }

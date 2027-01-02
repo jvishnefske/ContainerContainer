@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * @author Shay Bagants
@@ -204,6 +205,8 @@ class VersioningCacheTest {
         assertNotNull(loadedCacheAfterRetry);
         assertEquals(1, interruptCount.get());
         assertEquals(1, timesCallableCalled.get());
+        // the interrupt is restored once the first load is done; Thread.interrupted() also clears it
+        assertTrue(Thread.interrupted());
 
         // Scenario 2: InterruptedException when cache != null (should NOT retry, just return existing cache)
         timesCallableCalled.set(0);
@@ -250,6 +253,8 @@ class VersioningCacheTest {
         assertNotNull(existingCacheReturnedAfterInterrupt);
         assertEquals(1, interruptCount.get());
         assertEquals(1, timesCallableCalled.get());
+        // an interrupt with a cache loaded is restored at once, and the loaded cache is returned
+        assertTrue(Thread.interrupted());
     }
 
     private Callable<BasicCacheModel> getCacheCallable(AtomicInteger atomicInteger) {

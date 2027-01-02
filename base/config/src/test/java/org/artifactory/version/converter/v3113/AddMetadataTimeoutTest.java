@@ -12,6 +12,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertNull;
 import static org.testng.Assert.fail;
+import static org.testng.Assert.assertNotNull;
 
 /**
  * @author Alexei Vainshtein
@@ -34,7 +35,7 @@ public class AddMetadataTimeoutTest extends XmlConverterTest {
                 continue;
             }
 
-            assert retrievalCachePeriodSecsElement != null;
+            assertNotNull(retrievalCachePeriodSecsElement);
             long retrievalCachePeriodSecs = Long.parseLong(retrievalCachePeriodSecsElement.getText());
 
             if (retrievalCachePeriodSecs >= 60) {

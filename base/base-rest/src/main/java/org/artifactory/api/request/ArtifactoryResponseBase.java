@@ -184,7 +184,7 @@ public abstract class ArtifactoryResponseBase implements ArtifactoryResponse {
             logger.warn(message, exception);
         } else {
             status = HttpStatus.SC_INTERNAL_SERVER_ERROR;
-            reason = exception.getMessage();
+            reason = exception != null ? exception.getMessage() : null;
             String message = makeDebugMessage(status, reason);
             // This should always stay full error. If some exceptions happened too often
             // then analyze it, and print it like it is done in the IOException above

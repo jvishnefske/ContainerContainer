@@ -152,7 +152,7 @@ class GCServiceImplTest extends ArtifactoryHomeBoundJUnitTest {
                 .thenReturn("0");
         when(trashService.isTrashcanEnabled()).thenReturn(true);
         AtomicInteger gcIteration = (AtomicInteger) ReflectionTestUtils.getField(gcService, "fallbackGcIteration");
-        assert gcIteration != null;
+        Assertions.assertNotNull(gcIteration);
         gcService.startGarbageCollect();
         verify(configsService).addOrUpdateConfig(eq(ARTIFACTORY_GC_ITERATION), eq("1"), anyLong());
         assertEquals(gcIteration.get(), 1);

@@ -26,6 +26,7 @@ import com.google.common.cache.CacheLoader;
 import com.google.common.cache.LoadingCache;
 import com.google.common.collect.Lists;
 import lombok.extern.slf4j.Slf4j;
+import org.artifactory.api.security.AuthenticatedUsers;
 import org.artifactory.api.security.UserGroupService;
 import org.artifactory.api.security.access.CreatedTokenInfo;
 import org.artifactory.api.security.access.UserTokenSpec;
@@ -168,7 +169,7 @@ public class OauthManager implements TokenManager, EncryptedTokenManager {
         CreatedTokenInfo createdTokenInfo;
         String key = "accesstoken";
         try {
-            UserInfo userInfo = userGroupService.currentUser();
+            UserInfo userInfo = AuthenticatedUsers.require(userGroupService);
             String scope = getScope(userInfo);
             UserTokenSpec tokenSpec = UserTokenSpec.create(userName)
                     .expiresIn(ConstantValues.genericTokensCacheIdleTimeSecs.getLong())

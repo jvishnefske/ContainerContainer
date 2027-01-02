@@ -282,14 +282,11 @@ public class SecurityResource {
         MutableCentralConfigDescriptor descriptor = centralConfigService.getMutableDescriptor();
         PasswordSettings originalPasswordSettings = descriptor.getSecurity().getPasswordSettings();
 
-        if (originalPasswordSettings == null) {
-            descriptor.getSecurity().setPasswordSettings(userPasswordSettings);
-        } else {
-            originalPasswordSettings.getExpirationPolicy()
-                    .setEnabled(userPasswordSettings.getExpirationPolicy().getEnabled());
-            originalPasswordSettings.getExpirationPolicy()
-                    .setPasswordMaxAge(userPasswordSettings.getExpirationPolicy().getPasswordMaxAge());
-        }
+        // the security descriptor always holds password settings (it replaces null with defaults)
+        originalPasswordSettings.getExpirationPolicy()
+                .setEnabled(userPasswordSettings.getExpirationPolicy().getEnabled());
+        originalPasswordSettings.getExpirationPolicy()
+                .setPasswordMaxAge(userPasswordSettings.getExpirationPolicy().getPasswordMaxAge());
         centralConfigService.saveEditedDescriptorAndReload(descriptor, userPasswordSettings);
         return Response.ok().entity("PasswordSettings were successfully updated").build();
     }

@@ -32,6 +32,7 @@ import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * A streaming InputStream implementation that cleans malformed UTF-8 characters from XML content.
@@ -62,7 +63,7 @@ public class CleanedXmlInputStream extends InputStream {
     private static final byte[] TAG_START = "<".getBytes(StandardCharsets.UTF_8);
 
     // Cached configured problematic characters list (loaded lazily from ConstantValues)
-    private static volatile char[] CONFIGURED_PROBLEMATIC_CHARS;
+    private static final AtomicReference<char[]> CONFIGURED_PROBLEMATIC_CHARS = new AtomicReference<>();
 
     private final InputStream sourceStream;
     private final String contextPath;
@@ -97,7 +98,7 @@ public class CleanedXmlInputStream extends InputStream {
         this.pendingPosition = 0;
         this.pendingLimit = 0;
         // Ensure we respect latest configuration per stream instance
-        CONFIGURED_PROBLEMATIC_CHARS = null;
+        CONFIGURED_PROBLEMATIC_CHARS.set(null);
 
         // Configure UTF-8 decoder to replace malformed sequences
         this.utf8Decoder = StandardCharsets.UTF_8.newDecoder()
@@ -396,17 +397,9 @@ public class CleanedXmlInputStream extends InputStream {
      * Supported token formats: single character, hex (e.g. 00A0 or 0x00A0), decimal code point, or U+NNNN.
      */
     private static char[] getConfiguredProblematicChars() {
-        char[] local = CONFIGURED_PROBLEMATIC_CHARS;
-        if (local != null) {
-            return local;
-        }
-        synchronized (CleanedXmlInputStream.class) {
-            if (CONFIGURED_PROBLEMATIC_CHARS == null) {
-                List<String> tokens = ConstantValues.mvnCleanXmlProblematicChars.getList();
-                CONFIGURED_PROBLEMATIC_CHARS = parseCharTokens(tokens);
-            }
-            return CONFIGURED_PROBLEMATIC_CHARS;
-        }
+        // the parsed array is never modified, so sharing the reference is safe
+        return CONFIGURED_PROBLEMATIC_CHARS.updateAndGet(current -> current != null ? current :
+                parseCharTokens(ConstantValues.mvnCleanXmlProblematicChars.getList()));
     }
 
     /**

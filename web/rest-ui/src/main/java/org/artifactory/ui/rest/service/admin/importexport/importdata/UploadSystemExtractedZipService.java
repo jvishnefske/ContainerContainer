@@ -69,7 +69,9 @@ public class UploadSystemExtractedZipService implements RestService {
                 File sourceArchive = new File(uploadDir + "/" + fileNames.get(0));
                 ZipUtils.extract(sourceArchive, extractedDirectory);
                 // delete zip file
-                sourceArchive.delete();
+                if (!sourceArchive.delete()) {
+                    log.warn("Could not delete the uploaded archive {}", sourceArchive);
+                }
             } catch (Exception e) {
                 String message = "Failed to extract file " + fileNames.get(0);
                 response.error(message);

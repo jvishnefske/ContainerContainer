@@ -46,7 +46,8 @@ public interface BasicEnvironmentConverter {
     void assertConversionPreconditions(ArtifactoryHome home) throws ConverterPreconditionException;
 
     default void assertTargetFilePermissions(File file) {
-        if (file == null || ((file.exists() && !file.canWrite()) || !file.getParentFile().canWrite())) {
+        File parentDir = file == null ? null : file.getParentFile();
+        if (file == null || parentDir == null || (file.exists() && !file.canWrite()) || !parentDir.canWrite()) {
             throw new ConverterPreconditionException("File at '" + (file == null ? "undefined" : file.getPath()) +
                     "' doesn't have read and write permissions required for this conversion to run.");
         }

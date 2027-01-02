@@ -21,6 +21,7 @@
 package org.artifactory.ui.rest.service.admin.security.auth.currentuser;
 
 import org.apache.commons.lang3.StringUtils;
+import org.artifactory.api.security.AuthenticatedUsers;
 import org.artifactory.addon.AddonsManager;
 import org.artifactory.addon.OssAddonsManager;
 import org.artifactory.api.context.ContextHelper;
@@ -111,7 +112,7 @@ public class GetCurrentUserService implements RestService {
 
     private BaseUser getUserInformation(boolean proWithoutLicense, boolean offlineMode, SecurityConfig securityConfig,
             boolean isBuildBasicView) {
-        UserInfo userInfo = userGroupService.currentUser();
+        UserInfo userInfo = AuthenticatedUsers.require(userGroupService);
         BaseUser baseUser = new BaseUser(userInfo.getUsername(), securityService.isAdmin());
         baseUser.setCanCreateReleaseBundle(authService.hasReleaseBundlePermission(ArtifactoryPermission.DEPLOY));
         baseUser.setCanCreateReleaseBundleV2(authService.hasReleaseBundlePermission(

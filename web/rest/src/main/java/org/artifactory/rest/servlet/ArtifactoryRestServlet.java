@@ -34,7 +34,7 @@ import jakarta.servlet.Filter;
 import jakarta.servlet.ServletConfig;
 import jakarta.servlet.ServletException;
 import java.util.concurrent.BlockingQueue;
-import java.util.concurrent.CountDownLatch;
+
 
 /**
  * We use our own rest servlet for the initialization using ArtifactoryContext.
@@ -43,11 +43,8 @@ import java.util.concurrent.CountDownLatch;
  */
 public class ArtifactoryRestServlet extends ServletContainer implements DelayedInit {
     private ServletConfig config;
-    private boolean throwError = false;
     private static final Logger log = LoggerFactory.getLogger(ArtifactoryRestServlet.class);
-    private static int threadsNum = 1;
-    private Throwable exception = null;
-    private CountDownLatch latch = new CountDownLatch(threadsNum);
+    private final AsyncServletInitializer asyncInit = new AsyncServletInitializer();
 
     @SuppressWarnings({"unchecked"})
     @Override
@@ -74,28 +71,18 @@ public class ArtifactoryRestServlet extends ServletContainer implements DelayedI
     @Override
     public void startAsyncDelayedInit() {
         CachedThreadPoolTaskExecutor executor = ContextHelper.get().beanForType(CachedThreadPoolTaskExecutor.class);
-        executor.submit(() -> {
-            try {
-                call();
-            } catch (Exception | NoClassDefFoundError e) {
-                throwError = true;
-                exception = e;
-                log.error("Failed trying to start HttpServlet", e);
-            } finally {
-                latch.countDown();
-            }
-        });
+        asyncInit.start(executor, this::call);
     }
 
     @Override
     public void delayedInit() {
         try {
-            latch.await();
+            asyncInit.awaitCompletion();
             log.info("Removing 'ArtifactoryRestServlet' delayedInit");
             config.getServletContext().removeAttribute(ARTIFACTORY_REST_SERVLET_INSTANCE);
-            if (throwError && exception != null) {
-                throwError = false;
-                throw new IllegalStateException(exception);
+            Throwable failure = asyncInit.takeFailure();
+            if (failure != null) {
+                throw new IllegalStateException(failure);
             }
         } catch (InterruptedException e) {
             log.error("delayedInit error", e);
@@ -103,8 +90,7 @@ public class ArtifactoryRestServlet extends ServletContainer implements DelayedI
         }
     }
 
-    private void call() throws ServletException, NoClassDefFoundError {
+    private void call() throws ServletException {
         super.init(config);
-        latch.countDown();
     }
 }

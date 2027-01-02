@@ -21,6 +21,7 @@
 package org.artifactory.descriptor.repo.vcs;
 
 import java.util.HashMap;
+import java.util.Map;
 
 /**
  * @author Michael Pasternak
@@ -33,7 +34,7 @@ public class VcsGitProviderConfiguration extends VcsProviderConfiguration {
                 "",
                 "{0}/{1}/archive/{2}.{3}",
                 "https://api.github.com/repos/{0}/{1}/contents/{2}?ref={3}",
-                new HashMap<String, String>() {{put("Accept", "application/vnd.github.v3.raw");}}
+                new HashMap<>(Map.of("Accept", "application/vnd.github.v3.raw"))
                 , "https://api.github.com/repos/{0}/{1}/{2}/{3}"
         );
     }

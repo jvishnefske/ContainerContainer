@@ -94,10 +94,9 @@ public class NpmNativeModelHandler implements PackageNativeModelHandler {
     }
 
     private String getField(String key, PackageNativeSearchResult pkg) {
-        if (pkg.getExtraFields().get(key) == null) {
-            return null;
-        }
-        String field = pkg.getExtraFields().get(key).isEmpty() ? null : pkg.getExtraFields().get(key).iterator().next();
+        // a multimap returns an empty collection for a missing key
+        Set<String> values = pkg.getExtraFields().get(key);
+        String field = values.isEmpty() ? null : values.iterator().next();
         if (EMPTY_KEYWORD.equals(field)) {
             return null;
         }

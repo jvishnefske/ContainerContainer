@@ -28,6 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class UnifiedEventContextProviderTest extends ArtifactoryHomeBoundJUnitTest {
 
@@ -70,8 +71,8 @@ class UnifiedEventContextProviderTest extends ArtifactoryHomeBoundJUnitTest {
         String timestamp = contextProvider.getCurrentTimestamp();
         assertNotNull(timestamp);
         // Verify it's an ISO-8601 timestamp format
-        assert (timestamp.contains("T"));
-        assert (timestamp.contains("Z"));
+        assertTrue(timestamp.contains("T"));
+        assertTrue(timestamp.contains("Z"));
     }
 
     @Test

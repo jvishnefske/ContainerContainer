@@ -28,6 +28,7 @@ import org.artifactory.aql.model.AqlPhysicalFieldEnum;
 import org.jfrog.client.util.PathUtils;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -124,5 +125,10 @@ public class AqlUIPropertySearchStrategy implements AqlUISearchStrategy {
 
         return comparator != null ? comparator.equals(aqlUIPropertySearchStrategy.comparator) :
                 aqlUIPropertySearchStrategy.comparator == null;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(key, values, subdomainPath, comparator);
     }
 }

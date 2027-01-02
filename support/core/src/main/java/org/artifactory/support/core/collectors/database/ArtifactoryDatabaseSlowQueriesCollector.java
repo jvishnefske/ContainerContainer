@@ -68,6 +68,10 @@ public class ArtifactoryDatabaseSlowQueriesCollector extends DatabaseSlowQueries
 
     private String writeSlowQueries(String status, List<DatabaseActivity> databaseActivities) {
         String content = null;
+        if (status == null) {
+            // database type without slow query support or status
+            return content;
+        }
         switch (status) {
             case EMPTY -> content = EMPTY_RESPONSE_FROM_DATABASE;
             case UN_SUPPORTED_DERBY -> content = UN_SUPPORTED_DERBY_DATABASE_RESPONSE;

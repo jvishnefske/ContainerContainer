@@ -58,16 +58,16 @@ public class FederatedRepoDescriptor extends LocalRepoDescriptor implements Prox
             List<PropertySet> propertySets, List<KeyPairDescriptor> keyPairs, List<ProxyDescriptor> proxies) {
         setKey(repositoryConfig.getKey());
         setType(repositoryConfig.getPackageType());
-        setBaseConfig(repositoryConfig.getBaseConfig(), repoLayouts);
+        setFederatedBaseConfig(repositoryConfig.getBaseConfig(), repoLayouts);
         setRepoTypeConfig(repositoryConfig.getRepoTypeConfig(), propertySets, proxies);
-        setSecurityConfig(repositoryConfig.getSecurityConfig(), keyPairs);
+        setFederatedSecurityConfig(repositoryConfig.getSecurityConfig(), keyPairs);
         setPackageTypeConfig(repositoryConfig.getPackageTypeConfig(), repositoryConfig.getPackageType());
     }
 
     @Override
     public FederatedRepoConfig toRepositoryConfig() {
         FederatedRepoConfig federatedRepoConfig = FederatedRepoConfig.create(getKey(), getType());
-        buildBaseConfig(federatedRepoConfig.getBaseConfig());
+        buildFederatedBaseConfig(federatedRepoConfig.getBaseConfig());
         buildRepoTypeConfig(federatedRepoConfig.getRepoTypeConfig());
         buildSecurityConfig(federatedRepoConfig.getSecurityConfig());
         buildPackageTypeConfig(getType(), federatedRepoConfig.getPackageTypeConfig());
@@ -154,7 +154,7 @@ public class FederatedRepoDescriptor extends LocalRepoDescriptor implements Prox
         return Objects.hash(super.hashCode(), federatedMembers);
     }
 
-    private void setBaseConfig(BaseConfig baseConfig, List<RepoLayout> repoLayouts) {
+    private void setFederatedBaseConfig(BaseConfig baseConfig, List<RepoLayout> repoLayouts) {
         setDescription(baseConfig.getDescription());
         setNotes(baseConfig.getNotes());
         for (RepoLayout repoLayout : repoLayouts) {
@@ -167,7 +167,7 @@ public class FederatedRepoDescriptor extends LocalRepoDescriptor implements Prox
         setGridTopologyId(baseConfig.getFederationConfig().getGridTopologyId());
     }
 
-    private void buildBaseConfig(BaseConfig baseConfig) {
+    private void buildFederatedBaseConfig(BaseConfig baseConfig) {
         baseConfig.setDescription(getDescription());
         baseConfig.setNotes(getNotes());
         if (getRepoLayout() != null) {
@@ -277,7 +277,7 @@ public class FederatedRepoDescriptor extends LocalRepoDescriptor implements Prox
         federatedConfig.setMaxNumberOfThreads(getMaxNumberOfThreads());
     }
 
-    private void setSecurityConfig(SecurityConfig securityConfig,
+    private void setFederatedSecurityConfig(SecurityConfig securityConfig,
             List<KeyPairDescriptor> keyPairs) {
         if (securityConfig.getXrayConfig() != null) {
             XrayRepoConfigDescriptor xrayRepoConfig = new XrayRepoConfigDescriptor();

@@ -100,6 +100,7 @@ public class SessionLockEntry implements FsItemLockEntry {
                 handleLockAcquisitionFailure(lock);
             }
         } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             throw new LockingException("Lock on " + lockEntryId + " not acquired!", e);
         }
     }

@@ -78,25 +78,20 @@ public class SecurityConfigurationResource {
         PasswordSettings originalPasswordSettings =
                 descriptor.getSecurity().getPasswordSettings();
 
-        if (originalPasswordSettings == null) {
-            PasswordSettings defaultPasswordSettings = new PasswordSettings();
-            defaultPasswordSettings.setExpirationPolicy(newPasswordExpirationPolicy);
-            descriptor.getSecurity().setPasswordSettings(defaultPasswordSettings);
+        // the security descriptor always holds password settings (it replaces null with defaults)
+        if (originalPasswordSettings.getExpirationPolicy() == null) {
+            originalPasswordSettings.setExpirationPolicy(newPasswordExpirationPolicy);
         } else {
-            if (originalPasswordSettings.getExpirationPolicy() == null) {
-                originalPasswordSettings.setExpirationPolicy(newPasswordExpirationPolicy);
-            } else {
-                if (newPasswordExpirationPolicy.getEnabled() != null) {
-                    originalPasswordSettings.getExpirationPolicy().setEnabled(newPasswordExpirationPolicy.getEnabled());
-                }
-                if (newPasswordExpirationPolicy.getPasswordMaxAge() != null) {
-                    originalPasswordSettings.getExpirationPolicy()
-                            .setPasswordMaxAge(newPasswordExpirationPolicy.getPasswordMaxAge());
-                }
-                if (newPasswordExpirationPolicy.getNotifyByEmail() != null) {
-                    originalPasswordSettings.getExpirationPolicy()
-                            .setNotifyByEmail(newPasswordExpirationPolicy.getNotifyByEmail());
-                }
+            if (newPasswordExpirationPolicy.getEnabled() != null) {
+                originalPasswordSettings.getExpirationPolicy().setEnabled(newPasswordExpirationPolicy.getEnabled());
+            }
+            if (newPasswordExpirationPolicy.getPasswordMaxAge() != null) {
+                originalPasswordSettings.getExpirationPolicy()
+                        .setPasswordMaxAge(newPasswordExpirationPolicy.getPasswordMaxAge());
+            }
+            if (newPasswordExpirationPolicy.getNotifyByEmail() != null) {
+                originalPasswordSettings.getExpirationPolicy()
+                        .setNotifyByEmail(newPasswordExpirationPolicy.getNotifyByEmail());
             }
         }
         centralConfigService.saveEditedDescriptorAndReload(descriptor, newPasswordExpirationPolicy);

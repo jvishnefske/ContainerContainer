@@ -29,6 +29,7 @@ import org.jfrog.common.concurrency.MonitoringReentrantLock;
 import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * @author Gidi Shabat
@@ -43,7 +44,7 @@ public class VersioningCacheImpl<T extends BasicCacheModel> implements VersionCa
     // promoted on each DB change (permission change/add/delete)2
     private final AtomicInteger dbVersion = new AtomicInteger(1);
     private volatile int version = 0; // promoted each time we load the cache from DB
-    protected volatile T cache;
+    private final AtomicReference<T> cache = new AtomicReference<>();
 
     public VersioningCacheImpl(long timeout, Callable<T> cacheLoader, String name) {
         this(timeout, cacheLoader, name, new JvmConflictGuard(new JVMLockWrapper(new MonitoringReentrantLock())));
@@ -67,51 +68,67 @@ public class VersioningCacheImpl<T extends BasicCacheModel> implements VersionCa
      * Returns cache.
      */
     public T get() {
-        T currentCache = cache;
-        if (hasNewVersion()) {
-            // Need to update cache (new version in dbVersion).
-            // Try to acquire lock
-            log.debug("[{}] Attempting to acquire lock for cache reload", name);
-            boolean lockAcquired = tryToWaitForLock();
-            if (!lockAcquired) {
-                // Timeout occurred : Return the current cache without waiting to thew new cache which is being
-                //reloaded.
-                log.debug("[{}] Lock timeout - returning stale cache (dirty read)", name);
-                return cache;
-            } else {
-                try {
-                    log.debug("[{}] Lock acquired successfully", name);
-                    currentCache = cache;
-                    log.debug("[{}] Current cache state: {}", name, currentCache);
-                    // Double check after cacheLoader synchronization.
-                    if (hasNewVersion()) {
-                        log.debug("[{}] Reloading cache: dbVersion={}, currentVersion={}", name, dbVersion.get(),
-                                version);
-                        // The map will be valid for version the current sDbVersion.
-                        int startingVersion = dbVersion.get();
-                        try {
-                            currentCache = cacheLoader.call();
-                        } catch (Exception e) {
-                            throw new VersioningCacheException("Failed to reload cache.", e);
-                        }
-                        T oldCache = cache;
-                        cache = currentCache;
-                        if (oldCache != null) {
-                            oldCache.destroy();
-                        }
-                        log.debug("[{}] Cache reload completed: {}", name, currentCache);
-                        currentCache.setVersion(startingVersion);
-                        version = startingVersion;
-                    } else {
-                        log.debug("[{}] Skipping reload - cache already updated by another thread (dbVersion={}, "
-                                + "currentVersion={})", name, dbVersion.get(), version);
-                    }
-                } finally {
-                    lock.unlock();
-                }
+        if (!hasNewVersion()) {
+            return cache.get();
+        }
+        // Need to update cache (new version in dbVersion).
+        // Try to acquire lock
+        log.debug("[{}] Attempting to acquire lock for cache reload", name);
+        LockAttempt attempt = tryToWaitForLock();
+        try {
+            return reloadIfLocked(attempt.acquired());
+        } finally {
+            if (attempt.interrupted()) {
+                // an interrupt during the first load was waited out; the caller still gets to see it
+                Thread.currentThread().interrupt();
             }
         }
-        return currentCache;
+    }
+
+    private T reloadIfLocked(boolean lockAcquired) {
+        if (!lockAcquired) {
+            // Timeout occurred : Return the current cache without waiting to thew new cache which is being
+            //reloaded.
+            log.debug("[{}] Lock timeout - returning stale cache (dirty read)", name);
+            return cache.get();
+        }
+        try {
+            log.debug("[{}] Lock acquired successfully", name);
+            T currentCache = cache.get();
+            log.debug("[{}] Current cache state: {}", name, currentCache);
+            // Double check after cacheLoader synchronization.
+            if (hasNewVersion()) {
+                log.debug("[{}] Reloading cache: dbVersion={}, currentVersion={}", name, dbVersion.get(),
+                        version);
+                // The map will be valid for version the current sDbVersion.
+                int startingVersion = dbVersion.get();
+                try {
+                    currentCache = cacheLoader.call();
+                } catch (Exception e) {
+                    throw new VersioningCacheException("Failed to reload cache.", e);
+                }
+                T oldCache = cache.getAndSet(currentCache);
+                if (oldCache != null) {
+                    oldCache.destroy();
+                }
+                log.debug("[{}] Cache reload completed: {}", name, currentCache);
+                currentCache.setVersion(startingVersion);
+                version = startingVersion;
+            } else {
+                log.debug("[{}] Skipping reload - cache already updated by another thread (dbVersion={}, "
+                        + "currentVersion={})", name, dbVersion.get(), version);
+            }
+            return currentCache;
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /**
+     * @return the currently loaded cache, without reloading it; null before the first load
+     */
+    protected T peekCache() {
+        return cache.get();
     }
 
     @Override
@@ -124,28 +141,35 @@ public class VersioningCacheImpl<T extends BasicCacheModel> implements VersionCa
         return dbVersion.get() > version;
     }
 
-    private boolean tryToWaitForLock() {
-        boolean acquireLock = false;
+    /** The outcome of waiting for the reload lock. */
+    private record LockAttempt(boolean acquired, boolean interrupted) {
+    }
+
+    private LockAttempt tryToWaitForLock() {
         try {
             // For first load, use minimum 60s timeout to prevent busy-wait when configured timeout is 0 or very small
             // For subsequent loads, respect configured timeout to allow immediate dirty reads
             long effectiveTimeout = timeout;
-            if (cache == null) {
+            if (cache.get() == null) {
                 effectiveTimeout = Math.max(timeout, 60000);
                 log.info("[{}] First cache load - using effective timeout {}ms (configured: {}ms)", name,
                         effectiveTimeout, timeout);
             }
-            acquireLock = lock.tryToLock(effectiveTimeout, TimeUnit.MILLISECONDS);
-            if (!acquireLock && cache == null) {
+            boolean acquireLock = lock.tryToLock(effectiveTimeout, TimeUnit.MILLISECONDS);
+            if (!acquireLock && cache.get() == null) {
                 log.debug("[{}] Lock acquisition failed on first load - retrying", name);
-                acquireLock = tryToWaitForLock();
+                return tryToWaitForLock();
             }
+            return new LockAttempt(acquireLock, false);
         } catch (InterruptedException e) {
-            if (cache == null) {
+            if (cache.get() == null) {
+                // there is no cache to fall back to, so the first load waits again, with the interrupt flag clear;
+                // get() restores the interrupt once the load is done
                 log.debug("[{}] Thread interrupted during first load - retrying", name);
-                acquireLock = tryToWaitForLock();
+                return new LockAttempt(tryToWaitForLock().acquired(), true);
             }
+            Thread.currentThread().interrupt();
+            return new LockAttempt(false, false);
         }
-        return acquireLock;
     }
 }

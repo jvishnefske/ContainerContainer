@@ -215,7 +215,8 @@ public abstract class Files {
             try {
                 Thread.sleep(100);
             } catch (InterruptedException e) {
-                // nop
+                // keep the interrupt for the caller and still make the second delete attempt
+                Thread.currentThread().interrupt();
             }
 
             // Try one more time to delete the file

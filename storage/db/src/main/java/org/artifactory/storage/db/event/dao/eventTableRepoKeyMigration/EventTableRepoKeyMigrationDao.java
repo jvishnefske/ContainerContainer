@@ -174,6 +174,9 @@ public class EventTableRepoKeyMigrationDao extends BaseDao {
                 log.debug("number of rows that was updated:" + countUpdatedRows);
             }
             log.debug("finished update the all nodes about the new column " + REPO_COLUMN_NAME + " to " + EVENTS_TABLE);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new RuntimeException(e);
         } catch (Exception e) {
             throw new RuntimeException(e);
         }

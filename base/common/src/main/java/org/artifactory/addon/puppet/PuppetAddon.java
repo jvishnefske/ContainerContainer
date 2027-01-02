@@ -24,7 +24,7 @@ import org.artifactory.common.addon.Addon;
 import org.artifactory.fs.FileInfo;
 import org.artifactory.repo.RepoPath;
 
-import jakarta.annotation.Nonnull;
+import jakarta.annotation.Nullable;
 
 /**
  * @author jainishshah
@@ -42,7 +42,10 @@ public interface PuppetAddon extends Addon {
     default void reindexPuppetRepo(String repoKey) {
     }
 
-    @Nonnull
+    /**
+     * @return the Puppet metadata of the module at the given path, or null when it is not available
+     */
+    @Nullable
     default PuppetInfo getPuppetInfo(RepoPath repoPath) {
         return null;
     }

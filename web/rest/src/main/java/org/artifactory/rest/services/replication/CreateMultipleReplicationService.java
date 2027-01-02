@@ -91,7 +91,7 @@ public class CreateMultipleReplicationService extends BaseReplicationService {
             ReplicationConfigRequestHelper.fillLocalReplicationDescriptor(replicationConfigRequest, localReplication);
             ReplicationConfigRequestHelper.verifyLocalReplicationRequest(localReplication);
             localReplications.add(localReplication);
-            addOrReplace(localReplication, descriptor.getLocalReplications());
+            addOrReplaceByRepoKeyAndUrl(localReplication, descriptor.getLocalReplications());
         });
         centralConfigService.saveEditedDescriptorAndReload(descriptor, localReplications);
     }
@@ -104,7 +104,8 @@ public class CreateMultipleReplicationService extends BaseReplicationService {
      * @param replications   - list of replications
      * @param <T>            - new replication
      */
-    protected <T extends LocalReplicationDescriptor> void addOrReplace(T newReplication, List<T> replications) {
+    protected <T extends LocalReplicationDescriptor> void addOrReplaceByRepoKeyAndUrl(T newReplication,
+            List<T> replications) {
         String repoKey = newReplication.getRepoKey();
         String url = newReplication.getUrl();
 

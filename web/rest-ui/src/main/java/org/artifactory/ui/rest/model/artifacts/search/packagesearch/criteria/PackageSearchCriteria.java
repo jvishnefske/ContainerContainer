@@ -45,6 +45,7 @@ import org.artifactory.ui.rest.service.artifacts.search.packagesearch.strategy.A
 import org.artifactory.ui.rest.service.artifacts.search.packagesearch.strategy.AqlUISearchStrategy;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -932,6 +933,11 @@ public enum PackageSearchCriteria {
             }
             return resultManipulator != null ? resultManipulator.equals(packageSearchCriterion.resultManipulator) :
                     packageSearchCriterion.resultManipulator == null;
+        }
+
+        @Override
+        public int hashCode() {
+            return Objects.hash(type, aqlName, model, strategy, resultManipulator);
         }
     }
 

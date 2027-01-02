@@ -46,6 +46,7 @@ import org.jfrog.common.concurrency.ConflictGuard;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import jakarta.annotation.Nonnull;
 import java.sql.SQLException;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -243,11 +244,10 @@ public class StatsPersistingServiceImpl extends AbstractStatsService implements 
     /**
      * Performs merge of an {@link StatsEvent} into {@link StatsImpl}
      */
-    private void merge(StatsEvent statsEvent, StatsImpl mergedStats) {
+    private void merge(StatsEvent statsEvent, @Nonnull StatsImpl mergedStats) {
         if (statsEvent != null) {
 
-            long downloadRemoteCount = statsEvent.getRemoteEventCount().get() +
-                    (mergedStats != null ? mergedStats.getRemoteDownloadCount() : 0);
+            long downloadRemoteCount = statsEvent.getRemoteEventCount().get() + mergedStats.getRemoteDownloadCount();
 
             mergedStats.setRemoteDownloadCount(downloadRemoteCount);
 

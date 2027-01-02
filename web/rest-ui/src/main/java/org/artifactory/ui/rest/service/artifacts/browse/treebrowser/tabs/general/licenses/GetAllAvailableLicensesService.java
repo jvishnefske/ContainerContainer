@@ -22,6 +22,7 @@ package org.artifactory.ui.rest.service.artifacts.browse.treebrowser.tabs.genera
 
 import org.artifactory.addon.AddonsManager;
 import org.artifactory.addon.license.LicensesAddon;
+import org.artifactory.api.license.LicensesInfo;
 import org.artifactory.rest.common.service.ArtifactoryRestRequest;
 import org.artifactory.rest.common.service.RestResponse;
 import org.artifactory.rest.common.service.RestService;
@@ -29,6 +30,7 @@ import org.artifactory.ui.rest.model.artifacts.browse.treebrowser.tabs.general.l
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import java.util.Collections;
 import java.util.stream.Collectors;
 
 /**
@@ -42,8 +44,13 @@ public class GetAllAvailableLicensesService implements RestService<GeneralTabLic
 
     @Override
     public void execute(ArtifactoryRestRequest request, RestResponse response) {
-        response.iModel(addonsManager.addonByType(LicensesAddon.class).getArtifactsLicensesInfo()
-                .getLicenses().stream()
+        LicensesInfo licensesInfo = addonsManager.addonByType(LicensesAddon.class).getArtifactsLicensesInfo();
+        if (licensesInfo == null) {
+            // no licenses addon: no licenses to offer
+            response.iModel(Collections.emptyList());
+            return;
+        }
+        response.iModel(licensesInfo.getLicenses().stream()
                 .parallel()
                 .map(licenseInfo -> new GeneralTabLicenseModel(licenseInfo.getName()))
                 .collect(Collectors.toList()));

@@ -29,6 +29,7 @@ import org.artifactory.api.config.VersionInfo;
 import jakarta.xml.bind.annotation.XmlElement;
 import jakarta.xml.bind.annotation.XmlType;
 import java.io.Serializable;
+import java.util.Objects;
 
 /**
  * Single VersionFeature
@@ -82,6 +83,14 @@ public class VersionFeature implements Serializable {
         VersionFeature that = (VersionFeature) other;
         return this.getName().equals(that.getName()) &&
                 this.getAvailableFrom().compareTo(that.getAvailableFrom()) == 0;
+    }
+
+    /**
+     * Hashes on the name only, since equal features may hold differently spelled but equivalent versions.
+     */
+    @Override
+    public int hashCode() {
+        return Objects.hashCode(name);
     }
 }
 

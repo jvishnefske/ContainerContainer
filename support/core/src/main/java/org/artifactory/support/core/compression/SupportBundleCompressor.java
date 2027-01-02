@@ -77,6 +77,7 @@ public class SupportBundleCompressor {
     }
 
     private static boolean isParentTempWorkDir(File sourceDirectory) {
-        return sourceDirectory.getParentFile().equals(ArtifactoryHome.get().getTempWorkDir());
+        File parent = sourceDirectory.getParentFile();
+        return parent != null && parent.equals(ArtifactoryHome.get().getTempWorkDir());
     }
 }

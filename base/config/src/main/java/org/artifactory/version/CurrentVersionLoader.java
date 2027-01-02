@@ -24,6 +24,7 @@ import org.artifactory.common.home.ArtifactoryHome;
 
 import java.io.InputStream;
 import java.net.URL;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 
 import static org.artifactory.common.home.ArtifactoryHome.ARTIFACTORY_VERSION_PROPERTIES;
@@ -35,18 +36,21 @@ import static org.artifactory.version.ArtifactoryVersionReader.readServicePropsC
 public class CurrentVersionLoader {
     static Pattern RELEASE_VERSION_PATTERN = Pattern.compile("(\\d+)\\.(\\d+)\\.(\\d+)(-[mp]\\d{3})?");
 
-    private static volatile CurrentVersionLoader instance;
+    private static final AtomicReference<CurrentVersionLoader> INSTANCE = new AtomicReference<>();
     private static ArtifactoryServiceVersion currentVersion;
 
     public static CurrentVersionLoader getInstance() {
-        if (instance == null) {
+        CurrentVersionLoader loader = INSTANCE.get();
+        if (loader == null) {
             synchronized (CurrentVersionLoader.class) {
-                if (instance == null) {
-                    instance = new CurrentVersionLoader();
+                loader = INSTANCE.get();
+                if (loader == null) {
+                    loader = new CurrentVersionLoader();
+                    INSTANCE.set(loader);
                 }
             }
         }
-        return instance;
+        return loader;
     }
 
     private CurrentVersionLoader() {

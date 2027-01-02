@@ -52,10 +52,16 @@ public class LockFileForNoneLockingFileSystem implements LockFile {
             throw new RuntimeException("Another instance of Artifactory is already running. " +
                     "The lock file is locked by another process. [" + file + "]");
         }
+        boolean created;
         try {
-            file.createNewFile();
+            created = file.createNewFile();
         } catch (Exception e) {
             throw new RuntimeException("Could not create lock file. [" + file + "]", e);
+        }
+        if (!created) {
+            // Another process created the lock file between the existence check and the creation
+            throw new RuntimeException("Another instance of Artifactory is already running. " +
+                    "The lock file is locked by another process. [" + file + "]");
         }
         lock = true;
         log.debug("Lock file: {} has been obtained ", file);
@@ -73,8 +79,11 @@ public class LockFileForNoneLockingFileSystem implements LockFile {
         }
         try {
             log.debug("Releasing lock file: {}.", file);
-            file.delete();
-            log.debug("Lock file: {} has been released.", file);
+            if (file.delete()) {
+                log.debug("Lock file: {} has been released.", file);
+            } else {
+                log.warn("Could not release lock. The lock file could not be deleted. [{}]", file);
+            }
         } catch (Exception e) {
             log.warn("Could not release lock. [" + file + "]", e);
         } finally {

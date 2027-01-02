@@ -24,6 +24,7 @@ import org.apache.commons.lang3.tuple.Pair;
 import org.testng.annotations.Test;
 
 import java.util.List;
+import java.util.Set;
 
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertFalse;
@@ -59,6 +60,19 @@ public class GavcSearchControlsTest {
         assertEquals(copy.getIncludedProperty(), Pair.of("key", "value"));
         assertEquals(copy.getExtensions(), List.of("ext"));
         assertTrue(copy.isIncludeRemotes());
+        assertEquals(copy.getLimitOverride(), Long.valueOf(42L));
+        assertEquals(copy.getCreateBefore(), 100L);
+        assertEquals(copy.getLastDownloadedBefore(), 200L);
+        assertEquals(copy.getLastModifiedBefore(), 300L);
+        assertEquals(copy.getIncludedFolderPaths(), Set.of("org/**"));
+    }
+
+    public void wildcardsOnlyPattern() {
+        GavcSearchControls controls = new GavcSearchControls();
+        assertTrue(controls.isWildcardsOnly("*?**"));
+        assertTrue(controls.isWildcardsOnly(""));
+        assertFalse(controls.isWildcardsOnly("*a?"));
+        assertFalse(controls.isWildcardsOnly("|"));
     }
 
     private static GavcSearchControls getGavcSearchControls() {
@@ -72,6 +86,11 @@ public class GavcSearchControlsTest {
         controls.setIncludeRemotes(true);
         controls.setIncludedProperty(Pair.of("key", "value"));
         controls.setExtensions(List.of("ext"));
+        controls.setLimitOverride(42L);
+        controls.setCreateBefore(100L);
+        controls.setLastDownloadedBefore(200L);
+        controls.setLastModifiedBefore(300L);
+        controls.setIncludedFolderPaths(Set.of("org/**"));
         return new GavcSearchControls(controls);
     }
 }

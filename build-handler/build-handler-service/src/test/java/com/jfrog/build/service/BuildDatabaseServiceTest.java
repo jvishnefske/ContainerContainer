@@ -61,6 +61,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -423,6 +424,12 @@ class BuildDatabaseServiceTest {
     void getBuildsCountFromSpecificRepo_shouldReturnCount_whenDaoReturns() throws SQLException {
         when(buildsDao.getBuildsCountFromSpecificRepo("repo")).thenReturn(1);
         assertEquals(1, databaseService.getBuildsCountFromSpecificRepo("repo"));
+    }
+
+    @Test
+    void getBuildsCountFromSpecificRepo_shouldReturnZeroWithoutQuery_whenRepoIsNull() throws SQLException {
+        assertEquals(0, databaseService.getBuildsCountFromSpecificRepo(null));
+        verify(buildsDao, never()).getBuildsCountFromSpecificRepo(any());
     }
 
     @Test

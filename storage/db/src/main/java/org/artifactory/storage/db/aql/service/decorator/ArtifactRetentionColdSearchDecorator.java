@@ -27,7 +27,6 @@ import org.artifactory.storage.db.aql.sql.model.SqlTableEnum;
 import java.util.List;
 import java.util.Optional;
 
-import static org.apache.commons.collections4.CollectionUtils.isNotEmpty;
 import static org.artifactory.addon.retention.ArtifactRetentionConstants.PACKAGE_MANIFESTS_REPO_NAME;
 import static org.artifactory.addon.retention.ArtifactRetentionConstants.RESTORE_IN_TRANSIT_REPO_KEY;
 
@@ -91,7 +90,7 @@ public class ArtifactRetentionColdSearchDecorator implements DecorationStrategy 
     }
 
     private static void addCriteria(List<AqlQueryElement> nativeQueryElements, SimpleCriterion criteria) {
-        if (isNotEmpty(nativeQueryElements)) {
+        if (!nativeQueryElements.isEmpty()) {
             nativeQueryElements.add(AqlAdapter.and);
         }
         nativeQueryElements.add(criteria);

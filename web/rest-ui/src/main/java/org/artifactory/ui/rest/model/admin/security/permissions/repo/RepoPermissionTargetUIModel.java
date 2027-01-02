@@ -11,6 +11,7 @@ import org.artifactory.ui.rest.model.admin.security.permissions.PermissionTarget
 
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -32,7 +33,7 @@ public class RepoPermissionTargetUIModel extends PermissionTargetUIModel {
     private List<String> excludePatterns = Lists.newArrayList();
 
     public RepoPermissionTargetUIModel(RepoPermissionTargetModel permissionTarget) {
-        super(permissionTarget);
+        super(Objects.requireNonNull(permissionTarget, "permissionTarget"));
         this.repoKeys = Optional.ofNullable(permissionTarget.getRepositories()).orElse(new LinkedHashSet<>());
         this.includePatterns = Optional.ofNullable(permissionTarget.getIncludePatterns()).orElse(Lists.newArrayList());
         this.excludePatterns = Optional.ofNullable(permissionTarget.getExcludePatterns()).orElse(Lists.newArrayList());

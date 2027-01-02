@@ -161,4 +161,10 @@ public class AqlUISearchModel implements RestModel {
 
         return Objects.equals(values, aqlUISearchModel.values);
     }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(id, displayName, uiSearchKey, fullName, visibleByDefault,
+                Arrays.hashCode(allowedComparators), comparator, values);
+    }
 }

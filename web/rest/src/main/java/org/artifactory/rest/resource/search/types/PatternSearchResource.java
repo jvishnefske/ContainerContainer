@@ -95,13 +95,20 @@ public class PatternSearchResource {
                             "to " +
                             "change the default timeout."
             );
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw searchFailure(pattern, e);
         } catch (Exception e) {
-            String errorMessage =
-                    String.format("Error occurred while searching for artifacts matching the pattern '%s': %s", pattern,
-                            e.getMessage());
-            log.error(errorMessage, e);
-            throw new RestException(errorMessage);
+            throw searchFailure(pattern, e);
         }
+    }
+
+    private static RestException searchFailure(String pattern, Exception e) {
+        String errorMessage =
+                String.format("Error occurred while searching for artifacts matching the pattern '%s': %s", pattern,
+                        e.getMessage());
+        log.error(errorMessage, e);
+        return new RestException(errorMessage);
     }
 
     private PatternResultFileSet search(String pattern) throws ExecutionException, TimeoutException,

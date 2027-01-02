@@ -71,11 +71,11 @@ public class AqlSearchablePath {
 
     public AqlSearchablePath(RepoPath repoPath) {
         repo = repoPath.getRepoKey();
-        try {
-            path = repoPath.getParent().getPath();
-        } catch (NullPointerException npe) {
+        RepoPath parent = repoPath.getParent();
+        if (parent == null) {
             throw new IllegalArgumentException("Aql searchable path must be a full path to file (or *.*)");
         }
+        path = parent.getPath();
         if (StringUtils.isBlank(path)) {    //root of repo
             path = ".";
         }

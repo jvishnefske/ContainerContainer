@@ -12,22 +12,28 @@ import java.util.concurrent.Callable;
  */
 @Slf4j
 public class AsyncVersioningCacheImpl<T extends BasicCacheModel> extends VersioningCacheImpl<T> {
+    static final String BACKGROUND_THREAD_PREFIX = "async-versioning-cache-";
 
     private boolean active = true;
+    /**
+     * False once the background thread was interrupted and stopped; the cache then reloads synchronously.
+     */
+    private volatile boolean backgroundReloading = true;
     private final Object lock = new Object();
 
     public AsyncVersioningCacheImpl(long timeout, Callable<T> cacheLoader, long threadWaitingTime,
             long threadWaitingOnErrorMillis, String name) {
         super(timeout, cacheLoader, name);
         log.debug("[{}] Initializing async cache with background thread", name);
-        Thread thread = new Thread(() -> doJob(threadWaitingTime, threadWaitingOnErrorMillis));
+        Thread thread = new Thread(() -> doJob(threadWaitingTime, threadWaitingOnErrorMillis),
+                BACKGROUND_THREAD_PREFIX + name);
         thread.start();
     }
 
     @Override
     public T get() {
         if (hasNewVersion()) {
-            if (cache != null) {
+            if (peekCache() != null && backgroundReloading) {
                 synchronized (lock) {
                     try {
                         log.debug("[{}] Notifying background thread to reload cache", name);
@@ -41,7 +47,7 @@ public class AsyncVersioningCacheImpl<T extends BasicCacheModel> extends Version
                 super.get();
             }
         }
-        return cache;
+        return peekCache();
     }
 
     @Override
@@ -58,10 +64,10 @@ public class AsyncVersioningCacheImpl<T extends BasicCacheModel> extends Version
     }
 
     private void doJob(long waitOnLockMillis, long waitOnLockAfterErrorMillis) {
-        while (active) {
+        while (active && backgroundReloading) {
             try {
                 // first cache population is done synchronously
-                if (cache != null) {
+                if (peekCache() != null) {
                     while (hasNewVersion()) {
                         log.debug("[{}] Background thread reloading cache", name);
                         super.get();
@@ -80,6 +86,10 @@ public class AsyncVersioningCacheImpl<T extends BasicCacheModel> extends Version
             try {
                 log.debug("[{}] Background thread waiting for {}ms", name, maxMillisToWait);
                 lock.wait(maxMillisToWait);
+            } catch (InterruptedException e) {
+                log.warn("[{}] Background thread interrupted, the cache reloads synchronously from now on", name, e);
+                backgroundReloading = false;
+                Thread.currentThread().interrupt();
             } catch (Exception e) {
                 log.warn("[{}] Background thread wait interrupted", name, e);
             }

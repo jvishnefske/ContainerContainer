@@ -28,8 +28,8 @@ import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import static com.google.common.collect.Iterables.filter;
-import static com.google.common.collect.Iterables.getLast;
+
+
 import static com.google.common.collect.Lists.newArrayList;
 import static com.jfrog.build.acl.util.BuildInfoUtils.formatBuildTime;
 import static com.jfrog.build.acl.util.BuildInfoUtils.generateBuildJsonRepoPath;
@@ -163,14 +163,14 @@ public class BuildReadService {
         }
         List<BuildRun> buildRuns = newArrayList(buildsByName);
         buildRuns.sort(BuildRunComparators.getComparatorFor(buildRuns));
-        BuildRun latestBuildRun;
-        if (buildStatus.equals(LATEST_BUILD)) {
-            latestBuildRun = getLast(buildRuns, null);
-        } else {
-            latestBuildRun = getLast(filter(buildRuns, buildRun ->
-                    buildStatus.equals(buildRun.getReleaseStatus())), null);
+        Stream<BuildRun> candidates = buildRuns.stream();
+        if (!buildStatus.equals(LATEST_BUILD)) {
+            candidates = candidates.filter(buildRun -> buildStatus.equals(buildRun.getReleaseStatus()));
         }
-        return latestBuildRun == null ? null : getBuildInternally(latestBuildRun);
+        // the runs are sorted, so the latest matching one is the last
+        return candidates.reduce((earlier, later) -> later)
+                .map(this::getBuildInternally)
+                .orElse(null);
     }
 
     public boolean canReadBuild(

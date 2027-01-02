@@ -47,7 +47,7 @@ public class IndexerTest {
         Indexer indexer = new Indexer();
         indexer.setIncludedRepos(List.of("fed-maven", "fed-gradle"));
         IndexerDescriptor indexerDescriptor = indexer.toDescriptor();
-        assert indexerDescriptor.getIncludedRepositories() != null;
+        Assert.assertNotNull(indexerDescriptor.getIncludedRepositories());
         Assert.assertEquals(indexerDescriptor.getIncludedRepositories().size(), federatedRepoConfigs.size());
 
     }

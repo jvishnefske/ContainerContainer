@@ -31,9 +31,9 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * @author Chen Keinan
@@ -41,41 +41,36 @@ import java.util.Map;
 public class JsonUtil {
     private static final Logger log = LoggerFactory.getLogger(JsonUtil.class);
     private static final ObjectMapper BASE_OBJECT_MAPPER = new ObjectMapper();
-    private static final ObjectMapper OBJECT_MAPPER_NO_DEFAULT_MAPPING = new ObjectMapper() {
-        {
-            setSerializationInclusion(JsonInclude.Include.NON_NULL);
-            disableDefaultTyping();
-        }
-    };
-    private static final ObjectMapper OBJECT_MAPPER_NO_SPECIAL_EXCLUDED = new ObjectMapper() {
-        {
-            setSerializationInclusion(JsonInclude.Include.NON_NULL);
-            setFilters(new SimpleFilterProvider()
-                    .addFilter("exclude fields",
-                            SimpleBeanPropertyFilter.serializeAllExcept(new HashSet<>(0))));
-        }
-    };
+    private static final ObjectMapper OBJECT_MAPPER_NO_DEFAULT_MAPPING = createNoDefaultMappingObjectMapper();
+    private static final ObjectMapper OBJECT_MAPPER_NO_SPECIAL_EXCLUDED =
+            createExcludingObjectMapper(SimpleBeanPropertyFilter.serializeAllExcept(new HashSet<>(0)));
 
-    private static final Map<Class, ObjectMapper> SPECIAL_OBJECT_MAPPERS = new HashMap<>();
+    private static final Map<Class<?>, ObjectMapper> SPECIAL_OBJECT_MAPPERS = new ConcurrentHashMap<>();
+
+    private static ObjectMapper createNoDefaultMappingObjectMapper() {
+        ObjectMapper mapper = new ObjectMapper();
+        mapper.setSerializationInclusion(JsonInclude.Include.NON_NULL);
+        mapper.deactivateDefaultTyping();
+        return mapper;
+    }
+
+    private static ObjectMapper createExcludingObjectMapper(SimpleBeanPropertyFilter excludeFieldsFilter) {
+        ObjectMapper mapper = new ObjectMapper();
+        mapper.setSerializationInclusion(JsonInclude.Include.NON_NULL);
+        mapper.setFilters(new SimpleFilterProvider().addFilter("exclude fields", excludeFieldsFilter));
+        return mapper;
+    }
 
     private static <T extends RestModel> ObjectMapper getObjectMapper(Class<T> restModelClass) {
-        ObjectMapper result = SPECIAL_OBJECT_MAPPERS.get(restModelClass);
-        if (result == null) {
-            synchronized (SPECIAL_OBJECT_MAPPERS) {
-                result = new ObjectMapper() {
-                    {
-                        IgnoreSpecialFields ignoreSpecialFields =
-                                restModelClass.getAnnotation(IgnoreSpecialFields.class);
-                        setSerializationInclusion(JsonInclude.Include.NON_NULL);
-                        setFilters(new SimpleFilterProvider()
-                                .addFilter("exclude fields",
-                                        SimpleBeanPropertyFilter.serializeAllExcept((ignoreSpecialFields.value()))));
-                    }
-                };
-                SPECIAL_OBJECT_MAPPERS.put(restModelClass, result);
-            }
+        return SPECIAL_OBJECT_MAPPERS.computeIfAbsent(restModelClass, JsonUtil::createSpecialFieldsObjectMapper);
+    }
+
+    private static ObjectMapper createSpecialFieldsObjectMapper(Class<?> restModelClass) {
+        IgnoreSpecialFields ignoreSpecialFields = restModelClass.getAnnotation(IgnoreSpecialFields.class);
+        if (ignoreSpecialFields == null) {
+            throw new IllegalStateException(restModelClass.getName() + " is not annotated with @IgnoreSpecialFields");
         }
-        return result;
+        return createExcludingObjectMapper(SimpleBeanPropertyFilter.serializeAllExcept(ignoreSpecialFields.value()));
     }
 
     /**

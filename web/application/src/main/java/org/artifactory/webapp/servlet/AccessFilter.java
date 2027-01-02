@@ -405,7 +405,7 @@ public class AccessFilter extends DelayedFilterBase implements SecurityListener 
             return true;
         }
 
-        if (isAuthenticatedUIRequest(request, filterHolder, authentication)) {
+        if (isAuthenticatedUIRequest(request, filterHolder)) {
             return false;
         }
 
@@ -421,14 +421,11 @@ public class AccessFilter extends DelayedFilterBase implements SecurityListener 
      *                     request
      * @return true if require authentication
      */
-    private boolean isAuthenticatedUIRequest(HttpServletRequest request, ArtifactoryFilterHolder filterHolder,
-            Authentication authentication) {
+    private boolean isAuthenticatedUIRequest(HttpServletRequest request, ArtifactoryFilterHolder filterHolder) {
         // @Todo need to do the ui request identification from the UI by sending to user Agent
         // @Todo header to identified UI request for download and upload requests
-        if (filterHolder == null && (authentication.getClass().getSimpleName()
-                .equals("HttpSsoAuthenticationToken"))) {
-            return false;
-        }
+        // Upstream also excluded its HttpSsoAuthenticationToken here; that token belongs to the HTTP SSO addon,
+        // which this build does not contain, so no authentication of that type can reach this filter.
         return UiRequestUtils.isUiRestRequest(request) ||
                 ((request.getRequestURI().contains(HttpUtils.WEBAPP_URL_PATH_PREFIX)) &&
                         filterHolder == null) || filterHolder == null;

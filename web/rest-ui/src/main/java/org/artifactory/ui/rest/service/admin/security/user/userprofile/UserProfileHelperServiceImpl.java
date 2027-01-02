@@ -21,6 +21,7 @@
 package org.artifactory.ui.rest.service.admin.security.user.userprofile;
 
 import lombok.extern.slf4j.Slf4j;
+import org.artifactory.api.security.AuthenticatedUsers;
 import org.artifactory.api.security.UserGroupService;
 import org.artifactory.security.InternalUsernamePasswordAuthenticationToken;
 import org.artifactory.security.UserInfo;
@@ -60,7 +61,7 @@ public class UserProfileHelperServiceImpl implements UserProfileHelperService {
     public UserInfo loadUserInfo() {
         // load the user directly from the database. the instance returned from currentUser() might not
         // be with the latest changes
-        return userGroupService.findUser(userGroupService.currentUser().getUsername());
+        return userGroupService.findUser(AuthenticatedUsers.require(userGroupService).getUsername());
     }
 
     /**

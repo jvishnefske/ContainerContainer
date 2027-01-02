@@ -217,6 +217,10 @@ public class UniqueSnapshotVersionAdapter extends SnapshotVersionAdapterBase {
         try {
             // get the parent path which should contains the maven-metadata
             RepoPath parentRepoPath = repoPath.getParent();
+            if (parentRepoPath == null) {
+                log.debug("No maven metadata for {}: it has no parent folder.", repoPath);
+                return buildNumber;
+            }
             RepositoryService repoService = ContextHelper.get().getRepositoryService();
             RepoPathImpl mavenMetadataPath = new RepoPathImpl(parentRepoPath, MavenNaming.MAVEN_METADATA_NAME);
             if (repoService.exists(mavenMetadataPath)) {
@@ -291,6 +295,10 @@ public class UniqueSnapshotVersionAdapter extends SnapshotVersionAdapterBase {
             String fileExtension) {
         log.debug("Searching for unique snapshot file in {} with build number {} and timestamp {}",
                 snapshotDirectoryPath, buildNumber, timestamp);
+        if (snapshotDirectoryPath == null) {
+            // a path directly under the repository root has no snapshot directory
+            return null;
+        }
         RepositoryService repoService = ContextHelper.get().getRepositoryService();
         if (repoService.exists(snapshotDirectoryPath)) {
             List<String> children = repoService.getChildrenNames(snapshotDirectoryPath);

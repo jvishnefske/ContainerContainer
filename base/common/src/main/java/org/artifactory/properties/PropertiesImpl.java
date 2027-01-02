@@ -257,10 +257,14 @@ public class PropertiesImpl implements Properties {
             return MatchResult.NO_MATCH;
         }
         for (String qPropKey : queryProperties.keySet()) {
+            if (qPropKey == null) {
+                // a property without a key cannot be matched against
+                continue;
+            }
             //Hack - need to model query properties together with their control flags
             boolean mandatory = false;
             String propKey = qPropKey;
-            if (qPropKey != null && qPropKey.endsWith(MANDATORY_SUFFIX)) {
+            if (qPropKey.endsWith(MANDATORY_SUFFIX)) {
                 mandatory = true;
                 propKey = qPropKey.substring(0, qPropKey.length() - MANDATORY_SUFFIX.length());
             }

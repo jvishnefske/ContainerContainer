@@ -22,6 +22,7 @@ package org.artifactory.rest.common.service.admin.advance.sumologic;
 
 import com.google.common.base.Joiner;
 import org.apache.commons.lang3.StringUtils;
+import org.artifactory.api.security.AuthenticatedUsers;
 import org.artifactory.addon.AddonsManager;
 import org.artifactory.addon.OssAddonsManager;
 import org.artifactory.api.config.CentralConfigService;
@@ -70,7 +71,7 @@ public class GetSumoLogicConfigService implements RestService {
     SumoLogicModel getSumoLogicModel(ArtifactoryRestRequest request) {
         CentralConfigDescriptor configDescriptor = centralConfigService.getDescriptor();
         SumoLogicConfigDescriptor sumoLogicConfig = configDescriptor.getSumoLogicConfig();
-        String username = userGroupService.currentUser().getUsername();
+        String username = AuthenticatedUsers.require(userGroupService).getUsername();
         String accessToken = sumoLogicService.getAccessToken(username);
         SumoLogicModel model = new SumoLogicModel();
         String redirectUrl = Joiner.on('/').join(

@@ -173,6 +173,7 @@ public class IdleConnectionMonitorServiceImpl implements IdleConnectionMonitorSe
                 }
             } catch (InterruptedException ex) {
                 log.debug("Terminating Idle Connection Monitor Thread ");
+                Thread.currentThread().interrupt();
             }
         }
 

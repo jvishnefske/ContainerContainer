@@ -54,10 +54,10 @@ public class ComplexPropertyCriterionExists extends ComplexPropertyCriterion {
         SqlTable table1 = getTable1();
         // Get the ComparatorEnum
         AqlComparatorEnum comparatorEnum = AqlComparatorEnum.value(getComparatorName());
-        return createSqlComplexPropertyCriteria(comparatorEnum, value1, table1, value2, params);
+        return createSqlComplexPropertyExistsCriteria(comparatorEnum, value1, table1, value2, params);
     }
 
-    private String createSqlComplexPropertyCriteria(AqlComparatorEnum comparatorEnum, AqlVariable variable1,
+    private String createSqlComplexPropertyExistsCriteria(AqlComparatorEnum comparatorEnum, AqlVariable variable1,
             SqlTable table1,
             AqlVariable variable2, List<Object> params) {
         switch (comparatorEnum) {

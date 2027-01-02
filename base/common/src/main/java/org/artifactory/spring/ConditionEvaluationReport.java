@@ -29,6 +29,11 @@ public final class ConditionEvaluationReport {
 
     private static final String BEAN_NAME = "autoConfigurationReport";
 
+    /**
+     * Guards the check-then-register of the report singleton in {@link #get(ConfigurableListableBeanFactory)}.
+     */
+    private static final Object REPORT_LOCK = new Object();
+
     private static final AncestorsMatchedCondition ANCESTOR_CONDITION = new AncestorsMatchedCondition();
 
     private final SortedMap<String, ConditionAndOutcomes> outcomes = new TreeMap<>();
@@ -164,7 +169,7 @@ public final class ConditionEvaluationReport {
      * @return an existing or new {@link ConditionEvaluationReport}
      */
     public static ConditionEvaluationReport get(ConfigurableListableBeanFactory beanFactory) {
-        synchronized (beanFactory) {
+        synchronized (REPORT_LOCK) {
             ConditionEvaluationReport report;
             if (beanFactory.containsSingleton(BEAN_NAME)) {
                 report = beanFactory.getBean(BEAN_NAME, ConditionEvaluationReport.class);

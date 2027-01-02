@@ -300,6 +300,9 @@ public class ArtifactoryMfeFilter extends DelayedFilterBase {
     @Override
     protected void initLater(FilterConfig config) {
         ArtifactoryContext artifactoryContext = getArtifactoryContext();
+        if (artifactoryContext == null) {
+            throw new IllegalStateException("Artifactory context is not available to initialize the MFE filter");
+        }
         ArtifactoryContextThreadBinder.bind(artifactoryContext);
         ArtifactoryHome.bind(artifactoryContext.getArtifactoryHome());
         mfeFileServer = artifactoryContext.beanForType(MFEFileServer.class);

@@ -81,11 +81,9 @@ public class StorageEventInfo {
     }
 
     public StorageEventInfo copyAndIncrementRetryCount() {
-        StorageEventInfo res = new StorageEventInfo(type, sha1, sha256, size, data == null ?
-                Data.empty() :
-                new Data(data.retryCount, data.binarySync));
-        res.data.incrementRetryCount();
-        return res;
+        Data copiedData = data == null ? Data.empty() : new Data(data.retryCount, data.binarySync);
+        copiedData.incrementRetryCount();
+        return new StorageEventInfo(type, sha1, sha256, size, copiedData);
     }
 
     @lombok.Data

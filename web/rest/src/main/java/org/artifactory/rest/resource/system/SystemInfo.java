@@ -106,7 +106,7 @@ public class SystemInfo {
     }
 
     public void setProcessCpuLoad(double processCpuLoad) {
-        BigDecimal bd = new BigDecimal(processCpuLoad).setScale(3, RoundingMode.FLOOR);
+        BigDecimal bd = BigDecimal.valueOf(processCpuLoad).setScale(3, RoundingMode.FLOOR);
         this.processCpuLoad = bd.doubleValue();
     }
 
@@ -115,7 +115,7 @@ public class SystemInfo {
     }
 
     public void setSystemCpuLoad(double systemCpuLoad) {
-        BigDecimal bd = new BigDecimal(systemCpuLoad).setScale(3, RoundingMode.FLOOR);
+        BigDecimal bd = BigDecimal.valueOf(systemCpuLoad).setScale(3, RoundingMode.FLOOR);
         this.systemCpuLoad = bd.doubleValue();
     }
 

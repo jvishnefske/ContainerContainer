@@ -540,6 +540,10 @@ public class FederatedRepoResource {
             @QueryParam("eventId") long eventId) {
         try {
             RepoPath repoPath = federatedFullSyncRepoService.deployFullSyncFile(fileName, inputStream, eventId);
+            if (repoPath == null) {
+                log.error("Failed to create file {}: full sync files are not supported", fileName);
+                return Response.status(Response.Status.INTERNAL_SERVER_ERROR).build();
+            }
             return Response.status(OK).entity(new SaveFileResponse(repoPath.toPath())).build();
         } catch (FullSyncException e) {
             log.debug("Failed to create file {} due to : ", fileName, e);

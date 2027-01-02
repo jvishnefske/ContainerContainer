@@ -79,6 +79,10 @@ public abstract class BaseSearchResultService implements RestService {
         SavedSearchResults savedSearchResults = RequestUtils.getResultsFromRequest(searchName,
                 request.getServletRequest());
         Set<RepoPath> pathsToMove = Sets.newHashSet();
+        if (savedSearchResults == null) {
+            // no saved search by that name in this session: nothing to move or copy
+            return pathsToMove;
+        }
         savedSearchResults.getResults().forEach(result -> pathsToMove.add(result.getRepoPath()));
         //Move all results files
         return pathsToMove;
