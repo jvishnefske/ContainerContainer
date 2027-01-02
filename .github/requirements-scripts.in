@@ -1,0 +1,6 @@
+# CI helper script tests (.github/workflows/ci.yml, job "scripts"); .github/requirements-scripts.txt pins them
+# and their dependencies with hashes:
+#   uv pip compile --python-version 3.12 --python-platform x86_64-manylinux_2_28 --only-binary :all: --generate-hashes -o .github/requirements-scripts.txt .github/requirements-scripts.in
+coverage==7.18.1
+pytest==9.2.0
+pytest-cov==7.1.0

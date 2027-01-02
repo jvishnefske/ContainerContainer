@@ -1,0 +1,6 @@
+# Coverage of the CI helper scripts (.github/scripts) by .github/tests, for SonarCloud
+# (sonar.python.coverage.reportPaths); the source root is the checkout, so the report's paths are repo-relative.
+[run]
+source = .
+omit = .github/tests/*
+relative_files = true
