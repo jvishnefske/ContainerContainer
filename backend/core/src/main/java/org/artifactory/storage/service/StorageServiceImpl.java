@@ -717,12 +717,16 @@ public class StorageServiceImpl extends StorageInterceptorAdapter
                             .exponentialBackoffMultiplier(ConstantValues.storageUsageSaveBackoffMultiplier.getInt())
                             .build(),
                     currentThreadExecutorService).get();
-        } catch (InterruptedException | ExecutionException e) {
-            if (e instanceof InterruptedException) {
-                Thread.currentThread().interrupt();
-            }
-            throw new IllegalStateException("Could not merge and save new StorageUsage [" + e.getMessage() + "]", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw storageUsageSaveFailure(e);
+        } catch (ExecutionException e) {
+            throw storageUsageSaveFailure(e);
         }
+    }
+
+    private static IllegalStateException storageUsageSaveFailure(Exception e) {
+        return new IllegalStateException("Could not merge and save new StorageUsage [" + e.getMessage() + "]", e);
     }
 
     void saveAndReloadStorageUsageDiffs() throws RetryException {
@@ -1067,11 +1071,11 @@ public class StorageServiceImpl extends StorageInterceptorAdapter
                             .exponentialBackoffMultiplier(ConstantValues.storageUsageSaveBackoffMultiplier.getInt())
                             .build(),
                     currentThreadExecutorService).get();
-        } catch (InterruptedException | ExecutionException e) {
-            if (e instanceof InterruptedException) {
-                Thread.currentThread().interrupt();
-            }
-            throw new IllegalStateException("Could not merge and save new StorageUsage [" + e.getMessage() + "]", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw storageUsageSaveFailure(e);
+        } catch (ExecutionException e) {
+            throw storageUsageSaveFailure(e);
         }
     }
 

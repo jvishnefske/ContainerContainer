@@ -387,9 +387,11 @@ public class UploadServiceImplTest extends ArtifactoryHomeBoundTest {
         BlockedRepoResource blocked = new BlockedRepoResource(RepoPathFactory.create("repo", "a/b.jar"), "blocked",
                 BlockedRepoResource.BlockedType.XRAY);
         InternalArtifactoryRequest request = new InternalArtifactoryRequest(blocked.getRepoPath(), false);
+        InternalArtifactoryResponse response = new InternalArtifactoryResponse();
+        LocalRepo<?, ?> repo = mock(LocalRepo.class);
+        ByteArrayInputStream content = new ByteArrayInputStream(new byte[0]);
         assertThrows(IllegalArgumentException.class,
-                () -> uploadService.uploadItemWithContent(request, new InternalArtifactoryResponse(),
-                        mock(LocalRepo.class), blocked, new ByteArrayInputStream(new byte[0])));
+                () -> uploadService.uploadItemWithContent(request, response, repo, blocked, content));
     }
 
     @Test

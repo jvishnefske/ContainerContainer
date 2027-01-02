@@ -291,17 +291,11 @@ public class AsyncAdvice implements MethodInterceptor {
                     } else {
                         return null;
                     }
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return recordAsyncFailure(invocation, e);
                 } catch (Throwable throwable) {
-                    if (throwable instanceof InterruptedException) {
-                        Thread.currentThread().interrupt();
-                    }
-                    Throwable original = invocation.getThrowable();
-                    original.initCause(throwable);
-                    if (log.isDebugEnabled()) {
-                        log.debug(String.format(ASYNC_INVOCATION_ERR, invocation.getMethod(), throwable.getMessage()),
-                                original);
-                    }
-                    return null;
+                    return recordAsyncFailure(invocation, throwable);
                 }
             });
         } catch (TaskRejectedException e) {
@@ -314,6 +308,17 @@ public class AsyncAdvice implements MethodInterceptor {
         } else {
             return null;
         }
+    }
+
+    /** Attaches the failure of an async invocation to the invocation's own throwable; an async call returns nothing. */
+    private static Object recordAsyncFailure(TraceableMethodInvocation invocation, Throwable throwable) {
+        Throwable original = invocation.getThrowable();
+        original.initCause(throwable);
+        if (log.isDebugEnabled()) {
+            log.debug(String.format(ASYNC_INVOCATION_ERR, invocation.getMethod(), throwable.getMessage()),
+                    original);
+        }
+        return null;
     }
 
     @VisibleForTesting

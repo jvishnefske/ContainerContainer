@@ -208,6 +208,7 @@ public class SecurityServiceImpl implements InternalSecurityService {
 
     private static final String ERR_CAUSE = "Cause: ";
     private static final String ERR_USER = "User ";
+    private static final String EXTERNAL_SECURITY_IMPORT_FAILED = "Could not import external security config.";
     private static final int MAX_SOURCES_TO_TRACK = 10000;
     private static final int MIN_DELAY_BETWEEN_FORGOT_PASSWORD_ATTEMPTS_PER_SOURCE = 500; // ms
     private static final int MAX_USERS_TO_TRACK = 10000; // max locked users to keep in cache
@@ -535,11 +536,11 @@ public class SecurityServiceImpl implements InternalSecurityService {
         @SuppressWarnings("unchecked") Future<Set<String>> future = executor.submit(callable);
         try {
             future.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(EXTERNAL_SECURITY_IMPORT_FAILED, e);
         } catch (Exception e) {
-            if (e instanceof InterruptedException) {
-                Thread.currentThread().interrupt();
-            }
-            throw new RuntimeException("Could not import external security config.", e);
+            throw new IllegalStateException(EXTERNAL_SECURITY_IMPORT_FAILED, e);
         }
     }
 

@@ -1318,8 +1318,9 @@ class RepositoryConfigServiceImplTest extends ArtifactoryHomeBoundJUnitTest {
     void testGetExtendedRepositoryConfigOfMissingRepo() {
         when(storageService.getAllRepositories()).thenReturn(List.of());
         RepositoryConfigServiceImpl repositoryConfigService = createService();
-        assertThrows(IllegalArgumentException.class,
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
                 () -> repositoryConfigService.getExtendedRepoConfigByKey("missing", MavenConfiguration.class));
+        assertEquals("No repository configuration for key 'missing'", e.getMessage());
     }
 
     @Test

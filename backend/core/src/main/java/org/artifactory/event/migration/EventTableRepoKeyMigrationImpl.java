@@ -55,10 +55,10 @@ public class EventTableRepoKeyMigrationImpl implements EventTableRepoKeyMigratio
         try {
             ExecutionUtils.retry(this::eventTableRepoKeyMigrationHandle, retryOptions,
                     getOrCreateExecutor()).get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new JobExecutionException(e);
         } catch (Exception e) {
-            if (e instanceof InterruptedException) {
-                Thread.currentThread().interrupt();
-            }
             throw new JobExecutionException(e);
         } finally {
             log.debug("Getting eventTableRepoKeyMigrationRetryManager has been finished");
@@ -99,10 +99,10 @@ public class EventTableRepoKeyMigrationImpl implements EventTableRepoKeyMigratio
         try {
             retryMonitorMigrationThreadPool.shutdownNow();
             retryMonitorMigrationThreadPool.awaitTermination(1000, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            log.error("Interrupted while Event Table repo key migration executor shutdown", e);
         } catch (Exception e) {
-            if (e instanceof InterruptedException) {
-                Thread.currentThread().interrupt();
-            }
             log.error("Error while Event Table repo key migration executor shutdown", e);
         }
     }

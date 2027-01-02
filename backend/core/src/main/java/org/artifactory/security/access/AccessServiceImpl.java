@@ -520,10 +520,10 @@ public class AccessServiceImpl implements AccessService, ContextCreationListener
             return callWithRetry(call);
         } catch (RuntimeException e) {
             throw e;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AccessClientException(e);
         } catch (Exception e) {
-            if (e instanceof InterruptedException) {
-                Thread.currentThread().interrupt();
-            }
             throw new AccessClientException(e);
         }
     }
