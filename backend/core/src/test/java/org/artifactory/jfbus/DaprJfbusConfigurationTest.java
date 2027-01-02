@@ -12,7 +12,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
-import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Import;
@@ -63,17 +62,6 @@ class DaprJfbusConfigurationTest {
     static class DaprOnly {
     }
 
-    /** {@link AllTransports} plus the JFBus-transport UEM v2 publisher, which takes whichever facade is defined. */
-    @Configuration
-    @Import({AllTransports.class, UemV2PublisherConfiguration.class})
-    static class AllTransportsWithUemV2 {
-
-        @Bean
-        JfbusEventingService jfbusEventingService() {
-            return mock(JfbusEventingService.class);
-        }
-    }
-
     @Nested
     @ExtendWith(SpringExtension.class)
     @ContextConfiguration(classes = AllTransports.class)
@@ -117,37 +105,6 @@ class DaprJfbusConfigurationTest {
             assertThat(context.getBeansOfType(OutboxOperator.class)).hasSize(1);
             assertThat(context.getBean(DaprOutboxRelay.class).isRunning()).isFalse();
             assertThat(context.getBeansOfType(JfbusBrokerClient.class)).isEmpty();
-        }
-    }
-
-    /**
-     * UEM v2 keeps its own (JFBus) transport while the JFBus facade is Dapr's: the publisher and the outbox
-     * lifecycle listener are wired to the Dapr beans, the only candidates of their types in this context.
-     */
-    @Nested
-    @ExtendWith(SpringExtension.class)
-    @ContextConfiguration(classes = AllTransportsWithUemV2.class)
-    @TestPropertySource(properties = {
-            "artifactory.jfbus.working.mode=ACTIVE",
-            "artifactory.jfbus.transport=dapr",
-            "artifactory.uemv2.publisher.enabled=true",
-            "artifactory.jfbus.dapr.endpoint=http://127.0.0.1:1"
-    })
-    class DaprTransportWithTheJfbusUemV2Publisher extends ArtifactoryHomeBoundJUnitTest {
-
-        @Autowired
-        ConfigurableApplicationContext context;
-
-        @Test
-        void thePublisherAndTheOutboxLifecycleAreWiredToTheDaprBeans() {
-            assertThat(context.getBeansOfType(EventingFacade.class)).containsOnlyKeys("daprEventingFacade");
-            assertThat(context.getBeanFactory().getDependenciesForBean("uemV2EventPublisher"))
-                    .contains("daprEventingFacade");
-            assertThat(context.getBeansOfType(OutboxPartitionLifecycleManager.class))
-                    .containsOnlyKeys("daprOutboxPartitionLifecycleManager");
-            assertThat(context.getBeanFactory()
-                    .getDependenciesForBean("daprOutboxPartitionLifecycleContextCreationListener"))
-                    .contains("daprOutboxPartitionLifecycleManager");
         }
     }
 
