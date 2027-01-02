@@ -179,8 +179,8 @@ public class Sha256MigrationJob extends MigrationJobBase implements Sha256Migrat
                     .info("SHA256 migration state: {} artifact calculation tasks were submitted (now in retry phase).",
                             totalNodesDone.get());
         } else {
-            MigrationLog.LOG.info("SHA256 migration state: {}/{} artifacts (approx.) were handled.", totalNodesDone.get(),
-                    nodesMissingSha2Count);
+            MigrationLog.LOG.info("SHA256 migration state: {}/{} artifacts (approx.) were handled.",
+                    totalNodesDone.get(), nodesMissingSha2Count);
         }
     }
 
@@ -330,8 +330,8 @@ public class Sha256MigrationJob extends MigrationJobBase implements Sha256Migrat
         try {
             binariesMissingSha2Count = binaryService().getSha1ForMissingSha2Count();
         } catch (BinaryDbException e) {
-            MigrationLog.LOG.warn("Can't refresh the count of binaries that are missing sha2 values, relying on old count("
-                    + binariesMissingSha2Count + ")", e);
+            MigrationLog.LOG.warn("Can't refresh the count of binaries that are missing sha2 values, "
+                    + "relying on old count(" + binariesMissingSha2Count + ")", e);
         }
         //Db queries are offset by the number of fatal errors so we don't keep getting the same results
         if (binariesMissingSha2Count > 0) {
@@ -600,7 +600,8 @@ public class Sha256MigrationJob extends MigrationJobBase implements Sha256Migrat
             MigrationLog.LOG.info("Inserting sha256 value '{}' for sha1 value '{}' into binaries table", sha2, sha1);
             try {
                 if (!binaryService().updateSha2ForSha1(sha1, sha2)) {
-                    MigrationLog.LOG.warn("No binary entries were updated for sha1 '{}' and new sha256 '{}'", sha1, sha2);
+                    MigrationLog.LOG.warn("No binary entries were updated for sha1 '{}' and new sha256 '{}'", sha1,
+                            sha2);
                 }
             } catch (SQLException e) {
                 MigrationLog.LOG

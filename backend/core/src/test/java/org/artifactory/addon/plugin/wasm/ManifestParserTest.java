@@ -71,7 +71,8 @@ class ManifestParserTest {
 
     @Test
     void hostEntriesTakeLabelsAndAnOptionalPort() {
-        assertEquals(new WasmManifest.AllowedHost("api.example.com", 8443), ManifestParser.host("api.example.com:8443"));
+        assertEquals(new WasmManifest.AllowedHost("api.example.com", 8443),
+                ManifestParser.host("api.example.com:8443"));
         assertEquals(new WasmManifest.AllowedHost("10.0.0.1", 443), ManifestParser.host("10.0.0.1"));
         assertEquals(new WasmManifest.AllowedHost("a-b.c", 1), ManifestParser.host("a-b.c:1"));
         for (String bad : List.of("", "Example.com", "a..b", "a.", "-a.com", "a-.com", "a.com:", "a.com:x",

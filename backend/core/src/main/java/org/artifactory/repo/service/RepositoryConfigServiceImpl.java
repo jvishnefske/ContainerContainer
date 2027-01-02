@@ -377,7 +377,8 @@ public class RepositoryConfigServiceImpl
     @Override
     public List<RepoConfig> getRepoConfigsByTypeAndPackageType(Set<RepoDetailsType> type, RepoType packageType) {
         return new ArrayList<>(
-                repoConfigCache.get().getRepositoryConfigsByKeys(getRepoConfigKeysByTypeAndPackageType(type, packageType)));
+                repoConfigCache.get()
+                        .getRepositoryConfigsByKeys(getRepoConfigKeysByTypeAndPackageType(type, packageType)));
     }
 
     @Override
@@ -1195,7 +1196,8 @@ public class RepositoryConfigServiceImpl
                 getLocalRepoConfigKeysExcludingInfoRepos(includeShippingOrBillingLogsRepos)
         );
         return new ArrayList<>(
-                repoConfigCache.get().getRepositoryConfigsByKeys(repoKeys).stream().map(LocalConfig.class::cast).toList());
+                repoConfigCache.get().getRepositoryConfigsByKeys(repoKeys).stream().map(LocalConfig.class::cast)
+                        .toList());
     }
 
     @Override
@@ -2178,7 +2180,9 @@ public class RepositoryConfigServiceImpl
         Set<String> requestedRepoKeys = new HashSet<>(repoKeys);
         Collection<String> allRepoKeys = repoConfigCache.get().getAllRepoKeys();
         requestedRepoKeys.retainAll(allRepoKeys);
-        return requestedRepoKeys.isEmpty() ? List.of() : repoConfigCache.get().getRepositoryConfigsByKeys(requestedRepoKeys);
+        return requestedRepoKeys.isEmpty()
+                ? List.of()
+                : repoConfigCache.get().getRepositoryConfigsByKeys(requestedRepoKeys);
     }
 
     private Collection<RepoConfig> findRepositoriesByType(RepoDetailsType repoType, boolean isImport) {

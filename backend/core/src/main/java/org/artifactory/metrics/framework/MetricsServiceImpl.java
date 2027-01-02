@@ -150,7 +150,8 @@ public class MetricsServiceImpl implements ContextCreationListener, MetricsServi
             log.debug("Exception occurred while reading metrics interval configuration, " +
                     "hence using defaults 60 seconds as the interval", e);
         }
-        metricsCollector = mHelper.start(MetricsLogs.METRICS, MetricsLogs.METRIC_EVENTS, interval, scheduledExecutorService);
+        metricsCollector = mHelper.start(MetricsLogs.METRICS, MetricsLogs.METRIC_EVENTS, interval,
+                scheduledExecutorService);
         setLineBreakConfig(sysConfig);
         metricServiceRunning = true;
         log.info("Metric Framework service is started and is running in background...");
