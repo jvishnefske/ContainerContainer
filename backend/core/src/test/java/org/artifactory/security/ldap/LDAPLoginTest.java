@@ -151,8 +151,10 @@ public class LDAPLoginTest extends ArtifactoryHomeBoundTest {
 
     private ArtifactoryBindAuthenticator authenticateWithSearchFilter() {
         LdapSetting ldapSetting = createValidSearchSettings();
+        ArtifactoryHome artifactoryHome = mock(ArtifactoryHome.class);
+        when(artifactoryHome.getArtifactoryProperties()).thenReturn(new ArtifactorySystemProperties());
         LdapContextSource securityContext =
-                ArtifactoryLdapAuthenticator.createSecurityContext(ldapSetting, mock(ArtifactoryHome.class));
+                ArtifactoryLdapAuthenticator.createSecurityContext(ldapSetting, artifactoryHome);
         ArtifactoryBindAuthenticator authenticator = new ArtifactoryBindAuthenticator(
                 securityContext, ldapSetting, false);
         ReflectionTestUtils.setField(authenticator, "contextSource", new LdapContextSourceMock());
