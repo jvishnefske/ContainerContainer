@@ -21,6 +21,7 @@ import org.artifactory.system.load.listener.SystemLoadEventListener;
 import org.artifactory.system.load.monitor.job.SystemLoadMonitorJob;
 import org.artifactory.util.LogUtil;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Service;
 
 import java.util.Collection;
@@ -36,8 +37,14 @@ import static org.artifactory.system.load.event.ConnectorLoadState.HEALTHY;
 import static org.artifactory.system.load.event.ConnectorLoadState.OUTAGE;
 import static org.artifactory.system.load.monitor.SystemLoadMonitorConditions.SYSTEM_LOAD_MONITOR_ENABLED_EXPRESSION;
 
+/**
+ * The system load monitor used when it is enabled. Its condition is the negation of
+ * {@link SystemLoadMonitorServiceDisabled}'s, so only one of the two is ever a bean; {@code @Primary} names this one
+ * for any context that holds both.
+ */
 @Slf4j
 @Service
+@Primary
 @ConditionalOnExpression(SYSTEM_LOAD_MONITOR_ENABLED_EXPRESSION)
 public class SystemLoadMonitorServiceImpl implements InternalSystemLoadMonitorService, SystemLoadProvider {
 

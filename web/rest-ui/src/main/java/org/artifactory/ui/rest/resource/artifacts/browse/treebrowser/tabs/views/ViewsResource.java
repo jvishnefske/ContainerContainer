@@ -72,9 +72,8 @@ public class ViewsResource extends BaseResource {
     BrowseServiceFactory browseFactory;
 
     @Autowired
-    @Qualifier("streamingRestResponse")
     @Override
-    public void setArtifactoryResponse(RestResponse artifactoryResponse) {
+    public void setArtifactoryResponse(@Qualifier("streamingRestResponse") RestResponse artifactoryResponse) {
         this.artifactoryResponse = artifactoryResponse;
     }
 

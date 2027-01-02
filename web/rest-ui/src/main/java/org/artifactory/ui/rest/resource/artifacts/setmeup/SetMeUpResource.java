@@ -60,8 +60,8 @@ import static org.artifactory.ui.rest.service.setmeup.GetAllReposByPackageHandle
 public class SetMeUpResource extends BaseResource {
 
     @Autowired
-    @Qualifier("streamingRestResponse")
-    public void setArtifactoryResponse(RestResponse artifactoryResponse) {
+    @Override
+    public void setArtifactoryResponse(@Qualifier("streamingRestResponse") RestResponse artifactoryResponse) {
         this.artifactoryResponse = artifactoryResponse;
     }
 

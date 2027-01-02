@@ -50,8 +50,8 @@ public class LicenseExportResource extends BaseResource {
     protected ConfigServiceFactory configServiceFactory;
 
     @Autowired
-    @Qualifier("streamingRestResponse")
-    public void setArtifactoryResponse(RestResponse artifactoryResponse) {
+    @Override
+    public void setArtifactoryResponse(@Qualifier("streamingRestResponse") RestResponse artifactoryResponse) {
         this.artifactoryResponse = artifactoryResponse;
     }
 

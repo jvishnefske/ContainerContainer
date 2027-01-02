@@ -30,7 +30,6 @@ import org.artifactory.entitlement.EntitlementType;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
-import org.springframework.stereotype.Component;
 
 import java.util.Collections;
 import java.util.List;
@@ -42,10 +41,13 @@ import static org.artifactory.addon.ArtifactoryRunningMode.PRO;
 
 /**
  * Provides Base class between AddonsManagerImpl and LicenseManagerImpl
+ * <p>
+ * Not a Spring component itself: component scanning never registers an abstract class, so each concrete
+ * subclass declares its own stereotype. In this distribution {@link OssAddonsManager} is the only
+ * {@link AddonsManager} bean.
  *
  * @author Asaf Zalcman
  */
-@Component
 public abstract class AddonsManagerBase implements AddonsManager {
 
     private ImmutableMap<String, AddonInfo> addonPathsByName;

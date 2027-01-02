@@ -19,6 +19,7 @@ import org.artifactory.util.TomcatListeningDetector;
 import org.jfrog.client.http.HttpBuilder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
@@ -41,11 +42,15 @@ import static org.artifactory.system.load.monitor.SystemLoadMonitorConditions.OU
  * <p>
  * Both the HTTP connector and the HTTPS connector (if present) are probed each cycle. Outage is
  * declared when either connector probe times out.
+ * <p>
+ * {@link DisabledOutageSelfProbe} takes its place when the probe is off (the two conditions exclude each other), so
+ * only one of the two is ever a bean; {@code @Primary} names this one for any context that holds both.
  *
  * @author Amir Avidan
  */
 @Slf4j
 @Component
+@Primary
 @ConditionalOnExpression(OUTAGE_SELF_PROBE_ENABLED_EXPRESSION)
 public class OutageSelfProbeImpl implements OutageSelfProbe {
 

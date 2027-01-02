@@ -64,8 +64,8 @@ public class ArtifactActionsResource extends BaseResource {
     private BrowseServiceFactory browseFactory;
 
     @Autowired
-    @Qualifier("streamingRestResponse")
-    public void setArtifactoryResponse(RestResponse artifactoryResponse) {
+    @Override
+    public void setArtifactoryResponse(@Qualifier("streamingRestResponse") RestResponse artifactoryResponse) {
         this.artifactoryResponse = artifactoryResponse;
     }
 
