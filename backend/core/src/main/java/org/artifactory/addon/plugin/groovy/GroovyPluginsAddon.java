@@ -418,8 +418,7 @@ public class GroovyPluginsAddon implements PluginsAddon, ContextReadinessListene
         } catch (RuntimeException e) {
             log.debug("Could not resolve groups of the current user: {}", e.getMessage());
         }
-        String username = securityService.currentUsername();
-        return new Caller(username == null ? "anonymous" : username, securityService.isAdmin(), groups);
+        return new Caller(securityService.currentUsername(), securityService.isAdmin(), groups);
     }
 
     /**

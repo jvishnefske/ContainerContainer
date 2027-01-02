@@ -35,6 +35,7 @@ import org.testng.annotations.BeforeMethod;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
 
+import java.util.Iterator;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -379,8 +380,9 @@ public class PersistentQueueTest extends PersistentQueueBaseTest {
 
         QueueConfiguration configuration = QueueConfiguration.builder()
                 .implementor((events, key) -> {
-                    for (QueueEvent event : events) {
-                        throw new QueueEventException(event, "event error", false);
+                    Iterator<? extends QueueEvent> eventIterator = events.iterator();
+                    if (eventIterator.hasNext()) {
+                        throw new QueueEventException(eventIterator.next(), "event error", false);
                     }
                 })
                 .cursorType(QueueCursorType.FEDERATED_REPLICATION)
@@ -468,8 +470,9 @@ public class PersistentQueueTest extends PersistentQueueBaseTest {
 
         QueueConfiguration configuration = QueueConfiguration.builder()
                 .implementor((events, key) -> {
-                    for (QueueEvent event : events) {
-                        throw new QueueEventException(event, "delete event error", true);
+                    Iterator<? extends QueueEvent> eventIterator = events.iterator();
+                    if (eventIterator.hasNext()) {
+                        throw new QueueEventException(eventIterator.next(), "delete event error", true);
                     }
                 })
                 .name("test")
@@ -509,8 +512,9 @@ public class PersistentQueueTest extends PersistentQueueBaseTest {
     public void finishedWithQueueEventException() {
         events(createDemoEvents());
         QueueConfiguration configuration = createIncrementalIndexQueue(((events, key) -> {
-            for (QueueEvent event : events) {
-                throw new QueueEventException(event, "fail on purpose");
+            Iterator<? extends QueueEvent> eventIterator = events.iterator();
+            if (eventIterator.hasNext()) {
+                throw new QueueEventException(eventIterator.next(), "fail on purpose");
             }
         }), 6);
         PersistentQueue persistentQueue = new PersistentQueueImpl(configuration, "repo1");
@@ -532,8 +536,9 @@ public class PersistentQueueTest extends PersistentQueueBaseTest {
         }).when(queueErrorService).processErrors(any(PersistentQueue.class), any(PersistentQueueRunningContext.class));
         events(createDemoEvents());
         QueueConfiguration configuration = createIncrementalIndexQueue(((events, key) -> {
-            for (QueueEvent event : events) {
-                throw new QueueEventException(event, "fail on purpose");
+            Iterator<? extends QueueEvent> eventIterator = events.iterator();
+            if (eventIterator.hasNext()) {
+                throw new QueueEventException(eventIterator.next(), "fail on purpose");
             }
         }), 6);
         PersistentQueue persistentQueue = new PersistentQueueImpl(configuration, "repo1");

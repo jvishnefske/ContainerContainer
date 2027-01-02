@@ -67,11 +67,10 @@ public class PluginApiService {
     public record CallerFacts(String username, boolean admin, boolean anonymous) {
     }
 
-    /** @return the current caller; a missing username is reported as {@code anonymous} */
+    /** @return the current caller */
     public CallerFacts caller() {
-        String username = securityService.currentUsername();
-        boolean anonymous = username == null || securityService.isAnonymous();
-        return new CallerFacts(username == null ? "anonymous" : username, securityService.isAdmin(), anonymous);
+        return new CallerFacts(securityService.currentUsername(), securityService.isAdmin(),
+                securityService.isAnonymous());
     }
 
     /**

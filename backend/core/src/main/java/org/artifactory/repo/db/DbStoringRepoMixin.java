@@ -87,6 +87,7 @@ import org.artifactory.request.RequestContext;
 import org.artifactory.request.RequestResponseHelper;
 import org.artifactory.resource.FileResource;
 import org.artifactory.resource.MutableRepoResourceInfo;
+import org.artifactory.resource.RepoResourceInfo;
 import org.artifactory.resource.ResolvedResource;
 import org.artifactory.resource.ResourceStreamHandle;
 import org.artifactory.resource.UnfoundRepoResource;
@@ -782,7 +783,11 @@ public class DbStoringRepoMixin<T extends RepoBaseDescriptor, S extends RepoConf
 
     private void setClientChecksums(RepoResource res, MutableVfsFile mutableFile) {
         // set the file extension checksums (only needed if the file is currently being downloaded)
-        ChecksumsInfo resourceChecksums = res.getInfo().getChecksumsInfo();
+        RepoResourceInfo info = res.getInfo();
+        if (info == null) {
+            throw new StorageException("Cannot save resource " + res.getRepoPath() + ", it has no info");
+        }
+        ChecksumsInfo resourceChecksums = info.getChecksumsInfo();
         ChecksumInfo sha1Info = resourceChecksums.getChecksumInfo(ChecksumType.sha1);
         mutableFile.setClientSha1(sha1Info != null ? sha1Info.getOriginalOrNoOrig() : null);
         ChecksumInfo sha2Info = resourceChecksums.getChecksumInfo(ChecksumType.sha256);
@@ -923,7 +928,7 @@ public class DbStoringRepoMixin<T extends RepoBaseDescriptor, S extends RepoConf
             handle = new SimpleResourceStreamHandle(new LazyStreamLoader(file::getStream), file.length(),
                     file.getInfo().getChecksumsInfo());
         }
-        if (shouldTriggerDownloadInterceptors(request)) {
+        if (request != null && shouldTriggerDownloadInterceptors(request)) {
             statsService.updateDownloadStatsIfNeeded(file.getRepoPath(), request, descriptor.isReal());
         }
         return handle;

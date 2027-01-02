@@ -22,6 +22,8 @@ package org.artifactory.repo.cleanup;
 
 import org.artifactory.repo.RepoPath;
 
+import java.util.Objects;
+
 /**
  * Represents an integration file candidate to be deleted, the actual comparison (equals and hashCode)
  * are done on the parent folder since this is the unique key we would like to save.
@@ -55,11 +57,11 @@ public class IntegrationCleanupCandidate {
 
         IntegrationCleanupCandidate that = (IntegrationCleanupCandidate) o;
 
-        return getParentRepoPath().equals(that.getParentRepoPath());
+        return Objects.equals(getParentRepoPath(), that.getParentRepoPath());
     }
 
     @Override
     public int hashCode() {
-        return getParentRepoPath().hashCode();
+        return Objects.hashCode(getParentRepoPath());
     }
 }

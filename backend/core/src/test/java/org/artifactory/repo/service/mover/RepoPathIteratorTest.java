@@ -23,6 +23,8 @@ package org.artifactory.repo.service.mover;
 import org.artifactory.model.common.RepoPathImpl;
 import org.testng.annotations.Test;
 
+import java.util.NoSuchElementException;
+
 import static org.testng.Assert.assertEquals;
 import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertTrue;
@@ -53,6 +55,13 @@ public class RepoPathIteratorTest {
         assertTrue(iter.hasNext());
         assertEquals(iter.next(), orig);
         assertFalse(iter.hasNext());
+    }
+
+    @Test(expectedExceptions = NoSuchElementException.class)
+    public void nextPastTheEnd() {
+        RepoPathIterator iter = new RepoPathIterator(new RepoPathImpl("root", ""));
+        iter.next();
+        iter.next();
     }
 
     @Test(expectedExceptions = NullPointerException.class)

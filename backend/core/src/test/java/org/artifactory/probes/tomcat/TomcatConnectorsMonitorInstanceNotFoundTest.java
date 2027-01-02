@@ -122,6 +122,12 @@ class TomcatConnectorsMonitorInstanceNotFoundTest {
     }
 
     @Test
+    void attributeWithoutValueGivesNoMetric() {
+        // the proxy mock answers every attribute with null
+        assertTrue(monitor.getConnectorMetric(CONNECTOR_NAME).isEmpty());
+    }
+
+    @Test
     void shouldRecoverFromInstanceNotFoundOnFirstAttributeAccess() throws Exception {
         // Configure the proxy:
         // - Throw InstanceNotFoundException on the FIRST getAttribute call

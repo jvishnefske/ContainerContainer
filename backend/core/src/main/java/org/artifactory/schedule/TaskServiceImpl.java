@@ -61,6 +61,7 @@ import java.util.EnumMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.TimeUnit;
@@ -555,7 +556,7 @@ public class TaskServiceImpl
 
     @Override
     public void canBeStarted(Task task) {
-        InternalTask internalTask = getActiveInternalTask(task);
+        InternalTask internalTask = getActiveInternalTask(Objects.requireNonNull(task, "task"));
         Class<? extends TaskCallback> callbackType = internalTask.getType();
         JobCommand jobCommand = callbackType.getAnnotation(JobCommand.class);
         if (jobCommand == null) {

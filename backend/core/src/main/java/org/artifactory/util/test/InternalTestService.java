@@ -25,6 +25,8 @@ import ch.qos.logback.classic.selector.ContextSelector;
 import ch.qos.logback.classic.util.ContextSelectorStaticBinder;
 import ch.qos.logback.core.rolling.RollingFileAppender;
 import com.google.common.collect.Lists;
+import com.google.common.util.concurrent.Uninterruptibles;
+import java.util.concurrent.TimeUnit;
 import org.artifactory.api.TestService;
 import org.artifactory.api.context.ArtifactoryContext;
 import org.artifactory.api.context.ContextHelper;
@@ -82,11 +84,7 @@ public class InternalTestService implements TestService {
         RollingFileAppender file = (RollingFileAppender) logger.getAppender(appender);
         if (file != null) {
             file.rollover();
-            try {
-                Thread.sleep(1000);
-            } catch (InterruptedException e) {
-                //
-            }
+            Uninterruptibles.sleepUninterruptibly(1, TimeUnit.SECONDS);
         }
     }
 

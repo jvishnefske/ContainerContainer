@@ -97,6 +97,11 @@ public class LdapServiceImplTest extends ArtifactoryHomeBoundTest {
     }
 
     @Test
+    public void testGetUserWithAttributesFromDomainWithoutLdapSettingReturnNull() {
+        assertNull(ldapService.getUserWithAttributesFromDomain(null, "username"));
+    }
+
+    @Test
     public void testGetUserWithAttributesFromDomainNullSearchReturnNull() {
         LdapSetting ldapSetting = new LdapSetting();
         ldapSetting.setSearch(null);

@@ -124,6 +124,9 @@ class MetadataMigrationHelper {
     long getMigrationTargetNodeId() {
         MigrationStatus metadataMigration = migrationStatusStorageService
                 .findMigrationByIdWithInfoBlob(MIGRATION_IDENTIFIER, MetadataMigrationInfoBlob.class);
+        if (metadataMigration == null) {
+            throw new IllegalStateException("No " + MIGRATION_IDENTIFIER + " migration is recorded");
+        }
         return ((MetadataMigrationInfoBlob) metadataMigration
                 .getMigrationInfoBlob()).getMigrationTargetNodeId();
     }

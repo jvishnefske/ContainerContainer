@@ -37,6 +37,7 @@ import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertNull;
 import static org.testng.Assert.assertThrows;
 import static org.testng.Assert.assertTrue;
+import static org.testng.Assert.assertNotNull;
 
 /**
  * @author Yinon Avraham
@@ -220,7 +221,7 @@ public class BlockOnTakeConcurrentQueueTest {
             assertEquals(lastTake[0], Long.valueOf(4));
             assertCausedBy(te[0], InterruptedException.class);
         } finally {
-            assert thread != null;
+            assertNotNull(thread);
             thread.interrupt();
         }
     }

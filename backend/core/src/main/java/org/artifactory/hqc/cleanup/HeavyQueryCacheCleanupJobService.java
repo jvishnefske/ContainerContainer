@@ -20,8 +20,7 @@ import org.quartz.JobExecutionException;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
+import java.time.Instant;
 import java.util.concurrent.TimeUnit;
 
 import static org.artifactory.common.ConstantValues.hqcCleanupJobCron;
@@ -70,12 +69,8 @@ public class HeavyQueryCacheCleanupJobService implements ContextCreationListener
             log.debug("The cron {} is invalid, setting default {}.", cronExpression, CLEANUP_JOB_DEFAULT_CRON);
             return CLEANUP_JOB_DEFAULT_CRON;
         }
-        LocalDateTime nextExecution = LocalDateTime.ofInstant(getNextExecution(cronExpression).toInstant(),
-                ZoneOffset.UTC);
-        LocalDateTime nextExecutionAfter =
-                LocalDateTime.ofInstant(getNextExecutionAfter(cronExpression,
-                                nextExecution.atZone(ZoneOffset.UTC).toInstant().toEpochMilli()).toInstant(),
-                        ZoneOffset.UTC);
+        Instant nextExecution = getNextExecution(cronExpression).toInstant();
+        Instant nextExecutionAfter = getNextExecutionAfter(cronExpression, nextExecution.toEpochMilli()).toInstant();
         Duration between = Duration.between(nextExecution, nextExecutionAfter);
         long intervalDays =  TimeUnit.SECONDS.toDays(between.getSeconds());
         if (intervalDays < CLEANUP_JOB_MIN_DAYS || intervalDays > CLEANUP_JOB_MAX_DAYS) {

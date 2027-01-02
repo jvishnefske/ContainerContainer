@@ -125,7 +125,7 @@ public class VfsMinimalArtifactInfoIndexCreator extends MinimalArtifactInfoIndex
 
             ai.setSize(artifact.length());
 
-            ai.setFileExtension(getExtension(artifact, ac.getGav()));
+            ai.setFileExtension(getArtifactExtension(artifact, ac.getGav()));
 
             if (ai.getPackaging() == null) {
                 ai.setPackaging(ai.getFileExtension());
@@ -146,7 +146,7 @@ public class VfsMinimalArtifactInfoIndexCreator extends MinimalArtifactInfoIndex
         }
     }
 
-    private String getExtension(File artifact, Gav gav) {
+    private String getArtifactExtension(File artifact, Gav gav) {
         if (gav != null && StringUtils.isNotBlank(gav.getExtension())) {
             return gav.getExtension();
         }

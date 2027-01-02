@@ -37,7 +37,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -74,8 +73,8 @@ public final class ManifestParser {
 
     private static final Pattern REALM_NAME = Pattern.compile("[A-Za-z0-9_-]{1,64}");
     private static final Pattern EXECUTION_NAME = Pattern.compile("[A-Za-z0-9_.-]{1,64}");
-    private static final String LABEL = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
-    private static final Pattern HOST = Pattern.compile("(" + LABEL + "(?:\\." + LABEL + ")*)(?::([0-9]{1,5}))?");
+    private static final Pattern HOST_LABEL = Pattern.compile("[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?");
+    private static final Pattern PORT = Pattern.compile("[0-9]{1,5}");
     private static final Set<String> METHODS = Set.of("GET", "POST", "PUT", "DELETE");
     private static final Set<String> TOP_KEYS = Set.of("abi", "realms", "executions", "capabilities", "limits",
             "config");
@@ -329,20 +328,31 @@ public final class ManifestParser {
 
     /** Parses one {@code host[:port]} allowlist entry. Pure. */
     static WasmManifest.AllowedHost host(String entry) {
-        Matcher matcher = HOST.matcher(entry);
-        if (entry.length() > 260 || !matcher.matches()) {
+        int colon = entry.indexOf(':');
+        String host = colon < 0 ? entry : entry.substring(0, colon);
+        String portText = colon < 0 ? null : entry.substring(colon + 1);
+        if (entry.length() > 260 || !isHostName(host) || (portText != null && !PORT.matcher(portText).matches())) {
             throw new Problem("capabilities.httpGet.hosts entry '" + entry
                     + "' must be a lower-case host name or IPv4 address with an optional :port");
         }
-        String host = matcher.group(1);
         int port = 443;
-        if (matcher.group(2) != null) {
-            port = Integer.parseInt(matcher.group(2));
+        if (portText != null) {
+            port = Integer.parseInt(portText);
             if (port < 1 || port > 65535) {
                 throw new Problem("capabilities.httpGet.hosts entry '" + entry + "' has an invalid port");
             }
         }
         return new WasmManifest.AllowedHost(host.toLowerCase(Locale.ROOT), port);
+    }
+
+    /** @return whether {@code host} is dot-separated labels of lower-case letters, digits and inner hyphens */
+    private static boolean isHostName(String host) {
+        for (String label : host.split("\\.", -1)) {
+            if (!HOST_LABEL.matcher(label).matches()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static PluginLimits limits(Object value) {

@@ -61,6 +61,7 @@ public class SystemBackupPauseCallback implements FileExportCallback {
                         new Date(lastPauseTimeMillis).toString(), sleepMillis);
                 Thread.sleep(sleepMillis);
             } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
                 log.warn("Scheduled system backup pause callback was interrupted: {}", e.getMessage());
             }
         }

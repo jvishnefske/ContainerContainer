@@ -1,6 +1,5 @@
 package org.artifactory.schedule;
 
-import lombok.experimental.UtilityClass;
 import org.apache.commons.lang3.StringUtils;
 import org.artifactory.api.context.ContextHelper;
 import org.artifactory.common.home.ArtifactoryHome;
@@ -19,10 +18,12 @@ import static org.artifactory.schedule.TaskUtils.QUARTZ_CMD;
 /**
  * @author Mor Merhav
  */
-@UtilityClass
-public class TaskFactory {
+public final class TaskFactory {
 
-    Task createQuartzTask(Class<? extends TaskCallback<JobExecutionContext>> command, Trigger trigger,
+    private TaskFactory() {
+    }
+
+    static Task createQuartzTask(Class<? extends TaskCallback<JobExecutionContext>> command, Trigger trigger,
             JobDetail jobDetail, String externalId, boolean manual) {
         JobCommand commandAnnotation = command.getAnnotation(JobCommand.class);
         InternalTask task = new QuartzTask(command, trigger, jobDetail);

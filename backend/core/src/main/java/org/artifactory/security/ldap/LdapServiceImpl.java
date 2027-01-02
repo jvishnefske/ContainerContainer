@@ -148,7 +148,7 @@ public class LdapServiceImpl extends AbstractLdapService implements LdapService 
         try {
             if (!validateLdapSettings(ldapSetting)) {
                 log.warn("Cannot find user: '{}', LDAP settings with key: '{}' are not valid", userName,
-                        ldapSetting.getKey());
+                        ldapSetting == null ? null : ldapSetting.getKey());
                 return null;
             }
             return ldapUserAttributesLoadingCache.get(Pair.of(userName, ldapSetting));

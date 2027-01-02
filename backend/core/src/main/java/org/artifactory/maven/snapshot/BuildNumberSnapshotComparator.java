@@ -49,21 +49,21 @@ public class BuildNumberSnapshotComparator implements SnapshotComparator {
         if (m1 == null && m2 == null) return 0;
         if (m1 == null) return -1;
         if (m2 == null) return 1;
-        return Integer.parseInt(m1.group(6)) - Integer.parseInt(m2.group(6));
+        return Integer.compare(Integer.parseInt(m1.group(6)), Integer.parseInt(m2.group(6)));
     }
 
     @Override
     public int compare(Snapshot o1, Snapshot o2) {
         int buildNumber1 = o1.getBuildNumber();
         int buildNumber2 = o2.getBuildNumber();
-        return buildNumber1 - buildNumber2;
+        return Integer.compare(buildNumber1, buildNumber2);
     }
 
     @Override
     public int compare(SnapshotVersion o1, SnapshotVersion o2) {
         int buildNumber1 = Integer.valueOf(StringUtils.substringAfterLast(o1.getVersion(), "-"));
         int buildNumber2 = Integer.valueOf(StringUtils.substringAfterLast(o2.getVersion(), "-"));
-        return buildNumber1 - buildNumber2;
+        return Integer.compare(buildNumber1, buildNumber2);
     }
 
     @Override
@@ -72,6 +72,6 @@ public class BuildNumberSnapshotComparator implements SnapshotComparator {
                 folderItemModuleInfo.getFileIntegrationRevision(), "-"));
         int latestSnapshotVersionBuildNumber = Integer.parseInt(StringUtils.substringAfter(
                 latestSnapshotVersion.getFileIntegrationRevision(), "-"));
-        return folderItemBuildNumber - latestSnapshotVersionBuildNumber;
+        return Integer.compare(folderItemBuildNumber, latestSnapshotVersionBuildNumber);
     }
 }

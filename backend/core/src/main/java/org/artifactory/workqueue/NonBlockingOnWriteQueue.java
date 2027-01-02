@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
@@ -45,6 +46,8 @@ public class NonBlockingOnWriteQueue<T extends WorkItem> {
     private final ConflictsGuard<String> conflictsGuard;
     private final ConcurrentLinkedQueue<WorkItemWrapper<T>> pendingQueue;
     private final Set<WorkQueuePromotedItem<T>> promotedWorkItems;
+    /** Waiters of {@link #awaitDone} wait on it; it is notified whenever a promoted work item is finished. */
+    private final Object completionMonitor = new Object();
     private boolean running = true;
 
     /**
@@ -139,7 +142,10 @@ public class NonBlockingOnWriteQueue<T extends WorkItem> {
                 // Please see - https://jfrog-int.atlassian.net/browse/RTDEV-34323
                 acquired = conflictsGuard.tryToLock(workItem.getUniqueKey(), 0, SECONDS);
             } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
                 log.error("Failed to acquire lock for workItem {}", workItem);
+                // an interrupted thread takes no more work
+                return null;
             }
             // Successfully acquire lock on workItem the return the workItem else try another workItem
             if (acquired) {
@@ -186,14 +192,35 @@ public class NonBlockingOnWriteQueue<T extends WorkItem> {
      * This method notifies all polling threads on any work item that is marked as being polled on.
      */
     private void finishedWithPromotedWorkItem(WorkQueuePromotedItem<T> promotedWorkItem) {
-        promotedWorkItem.getPendingWorkItemsAssociated()
-                .forEach(polledWorkItem -> {
-                    synchronized (polledWorkItem) {
-                        log.trace("Notifying polling threads on Work Item with unique key: {} and object reference: {}",
-                                polledWorkItem.getUniqueKey(), polledWorkItem);
-                        polledWorkItem.notifyAll();
-                    }
-                });
+        synchronized (completionMonitor) {
+            promotedWorkItem.getPendingWorkItemsAssociated()
+                    .forEach(polledWorkItem -> log.trace(
+                            "Notifying polling threads on Work Item with unique key: {} and object reference: {}",
+                            polledWorkItem.getUniqueKey(), polledWorkItem));
+            completionMonitor.notifyAll();
+        }
+    }
+
+    /**
+     * Waits until {@code workItem} (this very instance) is neither pending nor running, or until the timeout passed.
+     *
+     * @param workItem      the work item to wait for
+     * @param timeoutMillis the longest time to wait
+     * @return true if the work item is done, false if the timeout passed first
+     * @throws InterruptedException if the waiting thread was interrupted
+     */
+    public boolean awaitDone(T workItem, long timeoutMillis) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMillis);
+        synchronized (completionMonitor) {
+            while (contains(workItem)) {
+                long remainingMillis = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime());
+                if (remainingMillis <= 0) {
+                    return false;
+                }
+                completionMonitor.wait(remainingMillis);
+            }
+            return true;
+        }
     }
 
     /**

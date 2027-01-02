@@ -2037,14 +2037,14 @@ public class SecurityServiceImplTest extends ArtifactoryHomeBoundJUnitTest {
         expect(userGroupStoreService.findUsersInGroup(groupName)).andReturn(currentUsers);
         replay(userGroupStoreService);
         Mockito.doAnswer((Answer<?>) invocationOnMock -> {
-            assert invocationOnMock.getArgument(0).toString().equals(groupName) &&
-                    invocationOnMock.getArgument(1).equals(Set.of("user2"));
+            assertEquals(groupName, invocationOnMock.getArgument(0).toString());
+            assertEquals(Set.of("user2"), invocationOnMock.getArgument(1));
             return null;
         }).when(service).removeUsersFromGroup(any(), any());
 
         Mockito.doAnswer((Answer<?>) invocationOnMock -> {
-            assert invocationOnMock.getArgument(0).toString().equals(groupName) &&
-                    invocationOnMock.getArgument(1).equals(Set.of("user3"));
+            assertEquals(groupName, invocationOnMock.getArgument(0).toString());
+            assertEquals(Set.of("user3"), invocationOnMock.getArgument(1));
             return null;
         }).when(service).addUsersToGroup(any(), any());
 

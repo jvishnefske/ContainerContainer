@@ -344,6 +344,22 @@ public class RequestResponseHelperTest {
         verify(response).setHeader("Content-Disposition", "inline; filename*=UTF-8''" + encodedFilename);
     }
 
+    @Test(expectedExceptions = IllegalArgumentException.class,
+            expectedExceptionsMessageRegExp = ".*is served by no repository")
+    public void headResponseNeedsAServingRepository() {
+        setupSendHead();
+        when(repoResource.getResponseRepoPath()).thenReturn(null);
+        requestResponseHelper.sendHeadResponse(response, repoResource);
+    }
+
+    @Test(expectedExceptions = IllegalArgumentException.class,
+            expectedExceptionsMessageRegExp = ".*has no info to serve")
+    public void headResponseNeedsResourceInfo() {
+        setupSendHead();
+        when(repoResource.getInfo()).thenReturn(null);
+        requestResponseHelper.sendHeadResponse(response, repoResource);
+    }
+
     @Test
     public void whenOriginRemotePathPresent() {
         setupSendHead();

@@ -286,6 +286,7 @@ public class StorageServiceImpl extends StorageInterceptorAdapter
                 log.debug("Could not acquire lock on key {}, cache was not updated", STORAGE_SUMMARY_KEY);
             }
         } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             log.error("Failed to acquire lock on key {}. {}'", STORAGE_SUMMARY_KEY, e.getMessage(), e);
         } finally {
             if (lockAcquired) {
@@ -716,9 +717,16 @@ public class StorageServiceImpl extends StorageInterceptorAdapter
                             .exponentialBackoffMultiplier(ConstantValues.storageUsageSaveBackoffMultiplier.getInt())
                             .build(),
                     currentThreadExecutorService).get();
-        } catch (InterruptedException | ExecutionException e) {
-            throw new IllegalStateException("Could not merge and save new StorageUsage [" + e.getMessage() + "]", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw storageUsageSaveFailure(e);
+        } catch (ExecutionException e) {
+            throw storageUsageSaveFailure(e);
         }
+    }
+
+    private static IllegalStateException storageUsageSaveFailure(Exception e) {
+        return new IllegalStateException("Could not merge and save new StorageUsage [" + e.getMessage() + "]", e);
     }
 
     void saveAndReloadStorageUsageDiffs() throws RetryException {
@@ -1063,8 +1071,11 @@ public class StorageServiceImpl extends StorageInterceptorAdapter
                             .exponentialBackoffMultiplier(ConstantValues.storageUsageSaveBackoffMultiplier.getInt())
                             .build(),
                     currentThreadExecutorService).get();
-        } catch (InterruptedException | ExecutionException e) {
-            throw new IllegalStateException("Could not merge and save new StorageUsage [" + e.getMessage() + "]", e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw storageUsageSaveFailure(e);
+        } catch (ExecutionException e) {
+            throw storageUsageSaveFailure(e);
         }
     }
 

@@ -25,6 +25,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.jfrog.common.ExceptionLogUtils.debugOrWarn;
 
@@ -35,7 +36,7 @@ import static org.jfrog.common.ExceptionLogUtils.debugOrWarn;
 public class AnsibleHttpRepo extends HttpRepo {
     private static final Logger log = LoggerFactory.getLogger(AnsibleHttpRepo.class);
 
-    private volatile CloseableHttpClient tokenClient;
+    private final AtomicReference<CloseableHttpClient> tokenClient = new AtomicReference<>();
 
     AnsibleHttpRepo(HttpRepoDescriptor descriptor, RemoteRepoConfig repoConfig,
             InternalRepositoryService repositoryService, AddonsManager addonsManager,
@@ -49,16 +50,17 @@ public class AnsibleHttpRepo extends HttpRepo {
     @Override
     public void close() {
         super.close();
-        if (tokenClient instanceof CloseableHttpClientDecorator) {
-            ((CloseableHttpClientDecorator) tokenClient).onClose();
+        if (tokenClient.get() instanceof CloseableHttpClientDecorator decorator) {
+            decorator.onClose();
         }
     }
 
     @Override
     public void destroy() {
         super.destroy();
-        if (tokenClient != null) {
-            StreamUtils.close(tokenClient);
+        CloseableHttpClient currentClient = tokenClient.get();
+        if (currentClient != null) {
+            StreamUtils.close(currentClient);
         }
     }
 
@@ -67,16 +69,19 @@ public class AnsibleHttpRepo extends HttpRepo {
         if (isOffline()) {
             throw new IllegalStateException("Repo is offline. Cannot use the token fetching HTTP client.");
         }
-        if (tokenClient == null) {
+        CloseableHttpClient currentClient = tokenClient.get();
+        if (currentClient == null) {
             synchronized (this) {
-                if (tokenClient == null) {
-                    this.tokenClient = createHttpClient(
+                currentClient = tokenClient.get();
+                if (currentClient == null) {
+                    currentClient = createHttpClient(
                             ConstantValues.HttpClientMaxAnsibleTokenConnections.getInt(), false, isNeedToNormalize(),
                             "token-client");
+                    tokenClient.set(currentClient);
                 }
             }
         }
-        return tokenClient;
+        return currentClient;
     }
 
     @Nullable

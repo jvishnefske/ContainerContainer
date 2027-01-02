@@ -79,7 +79,7 @@ public abstract class SearcherBase<C extends SearchControls, R extends ItemSearc
                 throw new RepositoryRuntimeException("Could not execute search query", e);
             }
         }
-        results.getStream().onClose(() -> {
+        results.onClose(() -> {
             long time = System.currentTimeMillis() - start;
             results.setTime(time);
             log.debug("Total search time: {} ms", time);

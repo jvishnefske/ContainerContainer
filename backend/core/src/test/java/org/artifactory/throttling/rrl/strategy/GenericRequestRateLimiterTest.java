@@ -29,6 +29,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.util.ReflectionTestUtils.getField;
 import static org.springframework.test.util.ReflectionTestUtils.setField;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 class GenericRequestRateLimiterTest extends ArtifactoryHomeBoundJUnitTest {
 
@@ -84,7 +85,7 @@ class GenericRequestRateLimiterTest extends ArtifactoryHomeBoundJUnitTest {
         dropRateLimiter.acquirePermit();
         verify(rateLimiter, times(2)).tryAcquire(totalPermits, 1, NANOSECONDS);
         AtomicLong dropCount = (AtomicLong) getField(dropRateLimiter, "rateLimitedRequestsCounter");
-        assert dropCount != null;
+        assertNotNull(dropCount);
         assertEquals(2, dropCount.get());
     }
 
@@ -101,7 +102,7 @@ class GenericRequestRateLimiterTest extends ArtifactoryHomeBoundJUnitTest {
         }
         AtomicLong totalRequestsOutCounter =
                 (AtomicLong) getField(genericRateLimiter, "totalUnblockedOutgoingRequestsCounter");
-        assert totalRequestsOutCounter != null;
+        assertNotNull(totalRequestsOutCounter);
         assertEquals(30, totalRequestsOutCounter.get());
 
         // Get assertion for 31
@@ -118,7 +119,7 @@ class GenericRequestRateLimiterTest extends ArtifactoryHomeBoundJUnitTest {
 
 
         AtomicLong dropCount = (AtomicLong) getField(genericRateLimiter, "rateLimitedRequestsCounter");
-        assert dropCount != null;
+        assertNotNull(dropCount);
         assertEquals(2, dropCount.get());
 
         var metrics = genericRateLimiter.getMetrics();

@@ -503,7 +503,7 @@ class RepositoryConfigServiceImplTest extends ArtifactoryHomeBoundJUnitTest {
 
         RepoConfigCache repoConfigCache = mock(RepoConfigCache.class);
         when(repoConfigCache.getByKey(repoKeyWithForbiddenDashCacheSuffix)).thenReturn(remoteRepoConfig);
-        ReflectionTestUtils.setField(repositoryConfigService, "repoConfigCache", repoConfigCache);
+        repositoryConfigService.setRepoConfigCache(repoConfigCache);
 
         when(storageService.findRepositoryByKey(repoKeyWithForbiddenDashCacheSuffix))
                 .thenReturn(getDbRepositoryConfig(remoteRepoConfig));
@@ -1312,6 +1312,15 @@ class RepositoryConfigServiceImplTest extends ArtifactoryHomeBoundJUnitTest {
         assertNotNull(extendedConfig);
         assertEquals(PomCleanupPolicy.discard_any_reference,
                 extendedConfig.getExtendedRepoConfig().getPomRepositoryReferencesCleanupPolicy());
+    }
+
+    @Test
+    void testGetExtendedRepositoryConfigOfMissingRepo() {
+        when(storageService.getAllRepositories()).thenReturn(List.of());
+        RepositoryConfigServiceImpl repositoryConfigService = createService();
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+                () -> repositoryConfigService.getExtendedRepoConfigByKey("missing", MavenConfiguration.class));
+        assertEquals("No repository configuration for key 'missing'", e.getMessage());
     }
 
     @Test

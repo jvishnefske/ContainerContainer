@@ -160,6 +160,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static java.lang.Boolean.parseBoolean;
 import static org.apache.commons.lang3.StringUtils.isBlank;
@@ -186,14 +187,13 @@ public abstract class RemoteRepoBase<T extends RemoteRepoDescriptor,
     private static final String MSG_CURATION_NO_LOCAL_CACHE_HEAD_ONLY =
             "Package permitted: no local cache repository for HEAD-only request";
     private static final Logger log = LoggerFactory.getLogger(RemoteRepoBase.class);
-    private static final Logger debLog = LoggerFactory.getLogger("DEBLOG");
     private final ChecksumPolicy checksumPolicy;
     final OnlineMonitorService onlineMonitorService;
     /**
      * Flags this repository as assumed offline. The repository enters this state when a download request fails with
      * exception.
      */
-    volatile AtomicBoolean assumedOffline = new AtomicBoolean(false);
+    final AtomicBoolean assumedOffline = new AtomicBoolean(false);
     protected LocalCacheRepo localCacheRepo;
     private RemoteRepoBase oldRemoteRepo;
 
@@ -201,13 +201,14 @@ public abstract class RemoteRepoBase<T extends RemoteRepoDescriptor,
      * Cache of resources not found on the remote machine. Keyed by resource path.
      * Lazily initialized on first access via {@link #getMissedRetrievalsCache()}.
      */
-    private volatile Cache<String, RepoResource> missedRetrievalsCache;
+    private final AtomicReference<Cache<String, RepoResource>> missedRetrievalsCache = new AtomicReference<>();
 
     /**
      * Cache of remote directories listing.
      * Lazily initialized on first access via {@link #getRemoteResourceCache()}.
      */
-    private volatile Cache<String, List<RemoteItem>> remoteResourceCache;
+    private final AtomicReference<Cache<String, List<RemoteItem>>> remoteResourceCache =
+            new AtomicReference<>();
 
     private final Object missedCacheLock = new Object();
     private final Object remoteCacheLock = new Object();
@@ -289,13 +290,13 @@ public abstract class RemoteRepoBase<T extends RemoteRepoDescriptor,
     }
 
     private Cache<String, RepoResource> getMissedRetrievalsCache() {
-        Cache<String, RepoResource> cache = missedRetrievalsCache;
+        Cache<String, RepoResource> cache = missedRetrievalsCache.get();
         if (cache == null) {
             synchronized (missedCacheLock) {
-                cache = missedRetrievalsCache;
+                cache = missedRetrievalsCache.get();
                 if (cache == null) {
                     cache = buildCache(missedRetrievalsCacheExpirationSecs, false);
-                    missedRetrievalsCache = cache;
+                    missedRetrievalsCache.set(cache);
                 }
             }
         }
@@ -303,13 +304,13 @@ public abstract class RemoteRepoBase<T extends RemoteRepoDescriptor,
     }
 
     private Cache<String, List<RemoteItem>> getRemoteResourceCache() {
-        Cache<String, List<RemoteItem>> cache = remoteResourceCache;
+        Cache<String, List<RemoteItem>> cache = remoteResourceCache.get();
         if (cache == null) {
             synchronized (remoteCacheLock) {
-                cache = remoteResourceCache;
+                cache = remoteResourceCache.get();
                 if (cache == null) {
                     cache = buildCache(remoteResourceCacheExpirationSecs, true);
-                    remoteResourceCache = cache;
+                    remoteResourceCache.set(cache);
                 }
             }
         }
@@ -421,8 +422,8 @@ public abstract class RemoteRepoBase<T extends RemoteRepoDescriptor,
         String path = context.getResourcePath();
         // make sure the repo key is of this repository
         RepoPath repoPath = InternalRepoPathFactory.create(getKey(), path);
-        if (debLog.isDebugEnabled()) {
-            debLog.debug("IP '{}' requesting file '{}'", HttpUtils.getRemoteClientAddress(), repoPath);
+        if (DebLog.LOG.isDebugEnabled()) {
+            DebLog.LOG.debug("IP '{}' requesting file '{}'", HttpUtils.getRemoteClientAddress(), repoPath);
         }
         //Skip if in blackout or not accepting/handling or cannot download
         RepoResource repoResource = checkResourceStatusBeforeDownload(context, repoPath);
@@ -913,7 +914,8 @@ public abstract class RemoteRepoBase<T extends RemoteRepoDescriptor,
                 RepoRequests.logToContext("Found no cached resource - starting download");
                 saveContext = doDownloadAndSave(requestContext, remoteResource);
                 if (shouldExpire) {
-                    debLog.debug("IP '{}' refreshed expired file '{}'", HttpUtils.getRemoteClientAddress(), pathToLock);
+                    DebLog.LOG.debug("IP '{}' refreshed expired file '{}'", HttpUtils.getRemoteClientAddress(),
+                            pathToLock);
                 }
             } finally {
                 if (lockAcquired) {
@@ -1021,6 +1023,7 @@ public abstract class RemoteRepoBase<T extends RemoteRepoDescriptor,
             return getRemoteDownloaderLockingMap().tryToLock(pathToLock, timeoutSecs
                     , TimeUnit.SECONDS);
         } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             log.info("Interrupted on concurrent download lock of '{}' due to: {}", pathToLock, e.getMessage());
             log.debug("Interrupted on concurrent download lock", e);
             RepoRequests.logToContext("Interrupted on concurrent download lock of '" + pathToLock + "'");
@@ -1608,7 +1611,7 @@ public abstract class RemoteRepoBase<T extends RemoteRepoDescriptor,
     public List<RemoteItem> listRemoteResources(String directoryPath) {
         assert !isOffline() : "Should never be called in offline mode";
         List<RemoteItem> cachedUrls = getRemoteResourceCache().getIfPresent(directoryPath);
-        if (CollectionUtils.notNullOrEmpty(cachedUrls)) {
+        if (cachedUrls != null && !cachedUrls.isEmpty()) {
             return cachedUrls;
         }
 
@@ -1639,7 +1642,7 @@ public abstract class RemoteRepoBase<T extends RemoteRepoDescriptor,
             }
         }
 
-        if (CollectionUtils.isNullOrEmpty(urls)) {
+        if (urls == null || urls.isEmpty()) {
             log.debug("No remote URLS were found for: {}", fullDirectoryUrl);
             return Lists.newArrayList();
         }
@@ -1773,12 +1776,12 @@ public abstract class RemoteRepoBase<T extends RemoteRepoDescriptor,
 
     @Override
     public void clearCaches() {
-        clearCaches(missedRetrievalsCache, remoteResourceCache);
+        clearCaches(missedRetrievalsCache.get(), remoteResourceCache.get());
     }
 
     @Override
     public void removeFromCaches(String path, boolean removeSubPaths) {
-        removeFromCaches(path, removeSubPaths, missedRetrievalsCache, remoteResourceCache);
+        removeFromCaches(path, removeSubPaths, missedRetrievalsCache.get(), remoteResourceCache.get());
     }
 
     /**
@@ -1878,6 +1881,9 @@ public abstract class RemoteRepoBase<T extends RemoteRepoDescriptor,
     private boolean isMavenFamilyRepo(RepoResource remoteResource) {
         RemoteRepoDescriptor remoteRepoDescriptor = getRepositoryService().
                 remoteRepoDescriptorByKey(remoteResource.getRepoPath().getRepoKey());
+        if (remoteRepoDescriptor == null) {
+            return false;
+        }
         return (remoteRepoDescriptor.getType().equals(RepoType.Maven) ||
                 remoteRepoDescriptor.getType().equals(RepoType.Ivy) ||
                 remoteRepoDescriptor.getType().equals(RepoType.Gradle) ||
@@ -2127,5 +2133,15 @@ public abstract class RemoteRepoBase<T extends RemoteRepoDescriptor,
     @VisibleForTesting
     boolean isBlockDownloadEnabled() {
         return getCurationAddon().isBlockDownloadEnabled(getRepoConfig());
+    }
+
+    /**
+     * The "DEBLOG" logger of remote file requests.
+     */
+    private static final class DebLog {
+        private static final Logger LOG = LoggerFactory.getLogger("DEBLOG");
+
+        private DebLog() {
+        }
     }
 }

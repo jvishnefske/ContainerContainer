@@ -275,17 +275,15 @@ public class WorkQueueImpl<T extends WorkItem> implements WorkQueue<T> {
     public void waitForItemDone(T workItem) {
         if (queue.contains(workItem)) {
             // Pending or running => Wait on work item
-            synchronized (workItem) {
-                if (queue.contains(workItem)) {
-                    try {
-                        workItem.wait(TimeUnit.SECONDS.toMillis(maxWaitForWorkItemSec));
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                        throw new WorkQueueException(
-                                "Work Item " + workItem + " did not finished completion in " + maxWaitForWorkItemSec +
-                                        " sec", e);
-                    }
+            try {
+                if (!queue.awaitDone(workItem, TimeUnit.SECONDS.toMillis(maxWaitForWorkItemSec))) {
+                    log.debug("Work item {} of {} was not done after {} sec", workItem, key, maxWaitForWorkItemSec);
                 }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new WorkQueueException(
+                        "Work Item " + workItem + " did not finished completion in " + maxWaitForWorkItemSec +
+                                " sec", e);
             }
         }
     }

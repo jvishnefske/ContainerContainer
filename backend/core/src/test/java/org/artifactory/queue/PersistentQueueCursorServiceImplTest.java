@@ -38,11 +38,13 @@ import java.util.stream.Stream;
 import static org.artifactory.event.queue.QueueCursorType.FEDERATED_REPLICATION;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -245,6 +247,12 @@ class PersistentQueueCursorServiceImplTest {
         when(eventsService.getLastEventLogId()).thenReturn(2L);
         cursorService.resetMarker("cursor", -1);
         verify(nodeEventCursorService, times(1)).updateCursorMarker("cursor", 2L);
+    }
+
+    @Test
+    void resetMarkerOfMissingCursorFails() {
+        assertThrows(IllegalStateException.class, () -> cursorService.resetMarker("missing", 4000L));
+        verify(nodeEventCursorService, never()).updateCursorMarker(anyString(), anyLong());
     }
 
     @ParameterizedTest

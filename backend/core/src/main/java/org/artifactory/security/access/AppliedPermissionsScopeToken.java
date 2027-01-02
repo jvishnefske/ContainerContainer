@@ -92,6 +92,6 @@ public class AppliedPermissionsScopeToken {
     }
 
     public static boolean isIdentityToken(List<String> scope) {
-        return scope.stream().anyMatch(AppliedPermissionsScopeToken.APPLIED_PERMISSIONS_USER::equals);
+        return scope != null && scope.stream().anyMatch(AppliedPermissionsScopeToken.APPLIED_PERMISSIONS_USER::equals);
     }
 }

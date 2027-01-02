@@ -208,6 +208,7 @@ public class SecurityServiceImpl implements InternalSecurityService {
 
     private static final String ERR_CAUSE = "Cause: ";
     private static final String ERR_USER = "User ";
+    private static final String EXTERNAL_SECURITY_IMPORT_FAILED = "Could not import external security config.";
     private static final int MAX_SOURCES_TO_TRACK = 10000;
     private static final int MIN_DELAY_BETWEEN_FORGOT_PASSWORD_ATTEMPTS_PER_SOURCE = 500; // ms
     private static final int MAX_USERS_TO_TRACK = 10000; // max locked users to keep in cache
@@ -535,8 +536,11 @@ public class SecurityServiceImpl implements InternalSecurityService {
         @SuppressWarnings("unchecked") Future<Set<String>> future = executor.submit(callable);
         try {
             future.get();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(EXTERNAL_SECURITY_IMPORT_FAILED, e);
         } catch (Exception e) {
-            throw new RuntimeException("Could not import external security config.", e);
+            throw new IllegalStateException(EXTERNAL_SECURITY_IMPORT_FAILED, e);
         }
     }
 
@@ -758,7 +762,8 @@ public class SecurityServiceImpl implements InternalSecurityService {
     @Nullable
     @Override
     public String getAuthenticatedRealm() {
-        return currentUser() != null ? currentUser().getRealm() : null;
+        UserInfo user = currentUser();
+        return user != null ? user.getRealm() : null;
     }
 
     @Override
@@ -2566,7 +2571,8 @@ public class SecurityServiceImpl implements InternalSecurityService {
         if (!isAuthenticated(authentication)) {
             return false;
         }
-        return projectsService.isProjectAdmin(projectKey, getSimpleUser(authentication))
+        SimpleUser user = getSimpleUser(authentication);
+        return (user != null && projectsService.isProjectAdmin(projectKey, user))
                 || isProjectAdminByToken(authentication, projectKey);
     }
 
@@ -2579,7 +2585,8 @@ public class SecurityServiceImpl implements InternalSecurityService {
         if (!isAuthenticated(authentication)) {
             return false;
         }
-        return projectsService.isResourceManager(getSimpleUser(authentication));
+        SimpleUser user = getSimpleUser(authentication);
+        return user != null && projectsService.isResourceManager(user);
     }
 
     @Override
@@ -2592,7 +2599,8 @@ public class SecurityServiceImpl implements InternalSecurityService {
             return false;
         }
         String projectKey = projectsService.getProjectKeyOfRepository(repoPath.getRepoKey());
-        return projectsService.isProjectAdmin(projectKey, getSimpleUser(authentication))
+        SimpleUser user = getSimpleUser(authentication);
+        return (user != null && projectsService.isProjectAdmin(projectKey, user))
                 || isProjectAdminByToken(authentication, projectKey);
     }
 

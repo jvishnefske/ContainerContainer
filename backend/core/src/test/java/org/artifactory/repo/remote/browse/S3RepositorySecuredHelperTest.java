@@ -59,4 +59,17 @@ public class S3RepositorySecuredHelperTest extends ArtifactoryHomeBoundTest {
                 "https://some-bucket.s3.amazonaws.com/somefolder/somejar-1.0.jar" +
                         "?AWSAccessKeyId=aws-sandbox@jfrog.com&Expires=1&Signature=sPhzSCsOHDrmRvjKAtOdvC6M8JQ%3D");
     }
+
+    @Test
+    public void testBuildSecuredS3RequestUrlWithoutPrefix() {
+        HttpRepo httpRepo = Mockito.mock(HttpRepo.class);
+        Mockito.when(httpRepo.getUsername()).thenReturn("aws-sandbox@jfrog.com");
+        Mockito.when(httpRepo.getPassword()).thenReturn("forgot");
+
+        String url = S3RepositorySecuredHelper.buildSecuredS3RequestUrl(
+                "https://s3.amazonaws.com/some-bucket/somefolder/", null, httpRepo, 1000L);
+
+        Assert.assertTrue(url.startsWith("https://some-bucket.s3.amazonaws.com/?AWSAccessKeyId=aws-sandbox@jfrog.com"
+                + "&Expires=1&Signature="), url);
+    }
 }

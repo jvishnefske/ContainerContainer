@@ -43,7 +43,7 @@ public class InboundRequestGuardServiceImpl implements InboundRequestGuardServic
             new AtomicReference<>(new InboundRequestGuardTriggersConfig());
     // Parsed IpAddressMatchers, kept in sync with triggers.get().getIpAddresses(). Updated under the same code
     // paths that mutate the cached triggers so per-request shouldBlock() never has to re-parse CIDR strings.
-    private volatile List<IpRule> ipRules = List.of();
+    private final AtomicReference<List<IpRule>> ipRules = new AtomicReference<>(List.of());
 
     @Override
     public void onContextCreated() {
@@ -104,7 +104,7 @@ public class InboundRequestGuardServiceImpl implements InboundRequestGuardServic
         // Sets are pre-lowercased / pre-parsed at the write boundary; only request-side values need normalising.
         Set<String> lowerHeaders = current.getHeaderNames();
         Set<String> lowerUaSubs = current.getUserAgentSubstrings();
-        List<IpRule> currentIpRules = ipRules;
+        List<IpRule> currentIpRules = ipRules.get();
         if (lowerHeaders.isEmpty() && lowerUaSubs.isEmpty() && currentIpRules.isEmpty()) {
             return false;
         }
@@ -218,7 +218,7 @@ public class InboundRequestGuardServiceImpl implements InboundRequestGuardServic
 
     private void applyNormalized(InboundRequestGuardTriggersConfig normalized) {
         triggers.set(normalized);
-        ipRules = parseIpRules(normalized.getIpAddresses());
+        ipRules.set(parseIpRules(normalized.getIpAddresses()));
     }
 
     private static List<IpRule> parseIpRules(Set<String> ipAddresses) {

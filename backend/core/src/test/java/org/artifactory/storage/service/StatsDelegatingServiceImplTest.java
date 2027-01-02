@@ -23,7 +23,6 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.stream.Stream;
 
@@ -88,9 +87,8 @@ class StatsDelegatingServiceImplTest {
     @Test
     void onTraversingEndTest() {
         ConcurrentMap<String, Map<String, Collection<AbstractStatsService.StatsEvent>>> delegationQueue =
-                new ConcurrentHashMap<>();
+                serviceDelegationQueue();
         delegationQueue.put("key", createSingleRepoKeyEventMap());
-        ReflectionTestUtils.setField(service, "delegationQueue", delegationQueue);
         when(internalRepositoryService.remoteRepositoryByKey(any())).thenReturn(httpRepo);
         when(httpRepo.getRepoConfig()).thenReturn(remoteRepoConfig);
         when(remoteRepoConfig.isSmart()).thenReturn(true);
@@ -106,9 +104,8 @@ class StatsDelegatingServiceImplTest {
     @Test
     void onTraversingEndSkippedTest() {
         ConcurrentMap<String, Map<String, Collection<AbstractStatsService.StatsEvent>>> delegationQueue =
-                new ConcurrentHashMap<>();
+                serviceDelegationQueue();
         delegationQueue.put("key", createSingleRepoKeyEventMap());
-        ReflectionTestUtils.setField(service, "delegationQueue", delegationQueue);
         when(internalRepositoryService.remoteRepositoryByKey(any())).thenReturn(httpRepo);
         when(httpRepo.getRepoConfig()).thenReturn(remoteRepoConfig);
         when(remoteRepoConfig.isSmart()).thenReturn(true);
@@ -122,12 +119,11 @@ class StatsDelegatingServiceImplTest {
     @Test
     void onTraversingEndTestWithEmptyEventsList() {
         ConcurrentMap<String, Map<String, Collection<AbstractStatsService.StatsEvent>>> delegationQueue =
-                new ConcurrentHashMap<>();
+                serviceDelegationQueue();
         Map<String, Collection<AbstractStatsService.StatsEvent>> singleRepoKeyEvents = new HashMap<>();
         singleRepoKeyEvents.put("repoKey",
                 List.of());
         delegationQueue.put("key", singleRepoKeyEvents);
-        ReflectionTestUtils.setField(service, "delegationQueue", delegationQueue);
         when(internalRepositoryService.remoteRepositoryByKey(any())).thenReturn(httpRepo);
         when(httpRepo.getRepoConfig()).thenReturn(remoteRepoConfig);
         when(remoteRepoConfig.isSmart()).thenReturn(true);
@@ -233,5 +229,10 @@ class StatsDelegatingServiceImplTest {
         singleRepoKeyEvents.put("repoKey",
                 List.of(new AbstractStatsService.StatsEvent(RepoPathFactory.create("repoKey/cool"), null)));
         return singleRepoKeyEvents;
+    }
+
+    private ConcurrentMap<String, Map<String, Collection<AbstractStatsService.StatsEvent>>> serviceDelegationQueue() {
+        return (ConcurrentMap<String, Map<String, Collection<AbstractStatsService.StatsEvent>>>)
+                ReflectionTestUtils.getField(service, "delegationQueue");
     }
 }

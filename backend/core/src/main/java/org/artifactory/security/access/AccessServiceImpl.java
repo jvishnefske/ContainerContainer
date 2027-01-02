@@ -182,6 +182,7 @@ import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.function.Supplier;
@@ -299,8 +300,8 @@ public class AccessServiceImpl implements AccessService, ContextCreationListener
     private ServiceId serviceId;
     private AccessClient accessClient;
     private AccessRestClient accessRestClient;
-    private volatile GrpcAuthClient grpcAuthClient;
-    private volatile AuthSettingsClient authSettingsClient;
+    private final AtomicReference<GrpcAuthClient> grpcAuthClient = new AtomicReference<>();
+    private final AtomicReference<AuthSettingsClient> authSettingsClient = new AtomicReference<>();
     private String accessServerName;
     private ArtifactoryAccessClientConfigStore configStore;
     private final ArtifactoryContext context;
@@ -479,33 +480,38 @@ public class AccessServiceImpl implements AccessService, ContextCreationListener
 
     @Override
     public GrpcAuthClient getGrpcAuthClient() {
-        if (grpcAuthClient == null) {
+        GrpcAuthClient client = grpcAuthClient.get();
+        if (client == null) {
             rwAccessClientLock.writeLock().lock();
             try {
-                if (grpcAuthClient == null) {
-                    grpcAuthClient = getAccessClient().grpcAuth(getAccessAuthSettingsClient());
+                client = grpcAuthClient.get();
+                if (client == null) {
+                    client = getAccessClient().grpcAuth(getAccessAuthSettingsClient());
+                    grpcAuthClient.set(client);
                 }
             } finally {
                 rwAccessClientLock.writeLock().unlock();
             }
         }
-        return grpcAuthClient;
+        return client;
     }
 
     @Override
     public AuthSettingsClient getAccessAuthSettingsClient() {
-        if (authSettingsClient == null) {
+        AuthSettingsClient client = authSettingsClient.get();
+        if (client == null) {
             rwAccessClientLock.writeLock().lock();
             try {
-                if (authSettingsClient == null) {
-                    authSettingsClient = getAccessClient().cachedAuthSettingClient(
-                            artifactoryHome.getMasterEncryptionWrapper());
+                client = authSettingsClient.get();
+                if (client == null) {
+                    client = getAccessClient().cachedAuthSettingClient(artifactoryHome.getMasterEncryptionWrapper());
+                    authSettingsClient.set(client);
                 }
             } finally {
                 rwAccessClientLock.writeLock().unlock();
             }
         }
-        return authSettingsClient;
+        return client;
     }
 
     @Override
@@ -514,6 +520,9 @@ public class AccessServiceImpl implements AccessService, ContextCreationListener
             return callWithRetry(call);
         } catch (RuntimeException e) {
             throw e;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AccessClientException(e);
         } catch (Exception e) {
             throw new AccessClientException(e);
         }
@@ -657,8 +666,8 @@ public class AccessServiceImpl implements AccessService, ContextCreationListener
                 accessServerName = getAccessServerName();
                 licenseClient = getAccessClient().cachedLicense();
                 platformConfigClient = null;
-                authSettingsClient = null;
-                grpcAuthClient = null;
+                authSettingsClient.set(null);
+                grpcAuthClient.set(null);
                 log.debug("Sending License to Access");
                 sendLicenseToAccess();
                 log.debug("License sent to Access");
@@ -1716,10 +1725,11 @@ public class AccessServiceImpl implements AccessService, ContextCreationListener
         if (isEmbeddedAccess()) {
             return;
         }
-        if (artifactoryHome.getSysConfig().getBoolean(SysConfigConstants.KEY_ROUTER_ENABLED, true)) {
+        ArtifactoryHome home = boundHome();
+        if (home.getSysConfig().getBoolean(SysConfigConstants.KEY_ROUTER_ENABLED, true)) {
             ArtifactoryRouterRegistrationData artifactoryRouterRegistrationData = new ArtifactoryRouterRegistrationData(
                     getArtifactoryServiceId(),
-                    artifactoryHome.getHaAwareHostId(),
+                    home.getHaAwareHostId(),
                     context.getContextPath());
             RouterGrpcClient router = getAccessClient().router();
             router.unregisterService(artifactoryRouterRegistrationData.build());
@@ -1756,8 +1766,12 @@ public class AccessServiceImpl implements AccessService, ContextCreationListener
      * @return {@code true} in embedded mode
      */
     boolean isEmbeddedAccess() {
-        ArtifactoryHome home = artifactoryHome != null ? artifactoryHome : ArtifactoryHome.get();
-        return ConstantValues.accessEmbeddedEnabled.getBoolean(home);
+        return ConstantValues.accessEmbeddedEnabled.getBoolean(boundHome());
+    }
+
+    /** @return the home this service was initialized with, or the thread's home before initialization */
+    private ArtifactoryHome boundHome() {
+        return artifactoryHome != null ? artifactoryHome : ArtifactoryHome.get();
     }
 
     /**
@@ -2723,6 +2737,7 @@ public class AccessServiceImpl implements AccessService, ContextCreationListener
             log.debug("Pinging access server did not succeed, waiting for 2000ms before retrying...");
             sleep(2000);
         } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             log.warn("Waiting for access server got interrupted. Continue.", e);
             throw new RuntimeException("Waiting for access server got interrupted.", e);
         }

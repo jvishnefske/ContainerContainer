@@ -128,6 +128,20 @@ public class DbStoringRepoMixinSaveResourceTest {
         repo.saveResource(new SaveResourceContext.Builder(repoResourceMock, (InputStream) null).build());
     }
 
+    @Test(expectedExceptions = StorageException.class, expectedExceptionsMessageRegExp = ".*has no info")
+    public void failToSaveResourceWithoutInfo() throws IOException, RepoRejectException {
+        DbStoringRepoMixin<RepoBaseDescriptor, RepoConfig> repo = createStoringRepo();
+        RepoResource repoResourceMock = mock(RepoResource.class);
+        when(repoResourceMock.getRepoPath()).thenReturn(RepoPathFactory.create("repo", "a/b.jar"));
+        MutableFileInfo fileInfo = mock(MutableFileInfo.class);
+        // a root path makes the save skip the storage interceptors
+        when(fileInfo.getRepoPath()).thenReturn(RepoPathUtils.repoRootPath("repo"));
+        MutableVfsFile mutableFile = mock(MutableVfsFile.class);
+        when(mutableFile.getInfo()).thenReturn(fileInfo);
+        doReturn(mutableFile).when(repo).createOrGetFile(any());
+        repo.saveResource(new SaveResourceContext.Builder(repoResourceMock, (InputStream) null).build());
+    }
+
     private DbStoringRepoMixin<RepoBaseDescriptor, RepoConfig> createStoringRepo() {
         LocalRepoDescriptor repoDescriptor = new LocalRepoDescriptor();
         repoDescriptor.setKey("repo");

@@ -39,6 +39,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -268,7 +269,9 @@ public class GetRepositoryInfoServiceTest extends ArtifactoryHomeBoundTest {
                     .thenReturn(ImmutableSet.of());
         }
         when(repoConfigCache.getAllBasicConfigs()).thenReturn(Set.of(new BasicRepoConfig(billingRepoConfig)));
-        ReflectionTestUtils.setField(repositoryConfigServiceImpl, "repoConfigCache", repoConfigCache);
+        // the service is a mock, so its field initializers never ran: give it the cache reference
+        ReflectionTestUtils.setField(repositoryConfigServiceImpl, "repoConfigCache",
+                new AtomicReference<>(repoConfigCache));
 
         getRepositoryInfoService =
                 new GetRepositoryInfoService(repositoryService, configService, projectsService, securityService,

@@ -14,6 +14,7 @@ import java.lang.reflect.Field;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 import static org.artifactory.sensitive.fields.SensitiveFieldDescriptor.DynamicSensitiveObjectDescriptor;
@@ -185,7 +186,7 @@ public class SensitiveDiffUtil {
     }
 
     private static Field findFieldInHierarchy(Class<?> type, String fieldName) {
-        Class<?> current = type;
+        Class<?> current = Objects.requireNonNull(type, "type");
         while (current != null && !current.getName().startsWith("java.")) {
             try {
                 return current.getDeclaredField(fieldName);

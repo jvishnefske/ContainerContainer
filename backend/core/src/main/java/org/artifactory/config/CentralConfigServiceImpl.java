@@ -1115,16 +1115,23 @@ public class CentralConfigServiceImpl implements InternalCentralConfigService, C
             if (!ContextHelper.get().isCentralConfigImportInProgress()) {
                 addonsManager.addonByType(HaAddon.class).propagateConfigReload();
             }
-        } catch (InterruptedException | ExecutionException e) {
-            // If the error is ConfigurationException then we shouldn't throw 500
-            // but 400 bad request.
-            Throwable cause = e.getCause();
-            String message = "Could not merge and save new descriptor [" + e.getMessage() + "]";
-            if (cause != null && cause.getCause() instanceof ConfigurationException) {
-                throw new BadRequestException(message, e);
-            }
-            throw new IllegalStateException(message, e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw descriptorSaveFailure(e);
+        } catch (ExecutionException e) {
+            throw descriptorSaveFailure(e);
         }
+    }
+
+    private static RuntimeException descriptorSaveFailure(Exception e) {
+        // If the error is ConfigurationException then we shouldn't throw 500
+        // but 400 bad request.
+        Throwable cause = e.getCause();
+        String message = "Could not merge and save new descriptor [" + e.getMessage() + "]";
+        if (cause != null && cause.getCause() instanceof ConfigurationException) {
+            return new BadRequestException(message, e);
+        }
+        return new IllegalStateException(message, e);
     }
 
     @SuppressWarnings("UnnecessaryLocalVariable")
@@ -1318,7 +1325,7 @@ public class CentralConfigServiceImpl implements InternalCentralConfigService, C
 
     @Override
     public ProxyDescriptor getServiceProxyByKey(String serviceKey) {
-        return getDescriptor().getProxies().stream()
+        return descriptorCache.get().descriptor.getProxies().stream()
                 .filter(proxy -> (proxy.isPlatformDefault() || proxy.getServicesList().contains(serviceKey)))
                 .findFirst()
                 .orElse(null);

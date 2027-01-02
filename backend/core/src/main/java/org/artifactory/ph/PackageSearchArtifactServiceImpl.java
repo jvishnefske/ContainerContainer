@@ -261,8 +261,10 @@ public class PackageSearchArtifactServiceImpl implements PackageSearchArtifactSe
     @Override
     public Optional<PackageArtifact> findFirstReadableRetrievableArtifactByExactName(String name,
             @Nullable PackageType packageType, Set<String> excludePathPrefixes) throws PackageException {
-        String exactName = StringUtils.isBlank(name) ? null : name.trim();
-        assertInputNotEmpty(exactName);
+        if (StringUtils.isBlank(name)) {
+            throw new IllegalArgumentException("Input cannot be empty");
+        }
+        String exactName = name.trim();
         assertNoAstrix(exactName);
 
         // Restrict by package type outside the hot query path: package type is repository metadata, not an indexed

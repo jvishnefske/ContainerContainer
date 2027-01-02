@@ -278,8 +278,11 @@ public class ShiftEventsServiceImpl implements Runnable, ShiftEventsService, Con
 
     @VisibleForTesting
     void await() throws InterruptedException {
-        log.debug("About to wait {} ms.", PERIODIC_SHIFT_MS);
-        lock.wait(PERIODIC_SHIFT_MS);
+        // callers already hold the monitor; taking it again here is reentrant and keeps the wait legal for any caller
+        synchronized (lock) {
+            log.debug("About to wait {} ms.", PERIODIC_SHIFT_MS);
+            lock.wait(PERIODIC_SHIFT_MS);
+        }
     }
 
     /**

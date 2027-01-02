@@ -162,6 +162,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Stream;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static jakarta.servlet.http.HttpServletResponse.SC_OK;
 import static org.artifactory.api.request.ArtifactoryHeaders.CURATION_ORIGIN;
@@ -1121,7 +1122,7 @@ public class HttpRepoTest extends ArtifactoryHomeBoundJUnitTest {
         } else {
             when(client.execute(any(HttpHead.class), any(HttpContext.class))).thenReturn(response);
         }
-        ReflectionTestUtils.setField(httpRepo, "client", client);
+        ((AtomicReference<Object>) ReflectionTestUtils.getField(httpRepo, "client")).set(client);
         return client;
     }
 
@@ -1232,7 +1233,7 @@ public class HttpRepoTest extends ArtifactoryHomeBoundJUnitTest {
         when(response.getStatusLine()).thenReturn(statusLine);
         CloseableHttpClient client = mock(CloseableHttpClient.class);
         when(client.execute(any(HttpGet.class), any(HttpContext.class))).thenReturn(response);
-        ReflectionTestUtils.setField(httpRepo, "client", client);
+        ((AtomicReference<Object>) ReflectionTestUtils.getField(httpRepo, "client")).set(client);
 
         RepoResource repoResource = httpRepo.retrieveInfo("path", false, requestContext);
 

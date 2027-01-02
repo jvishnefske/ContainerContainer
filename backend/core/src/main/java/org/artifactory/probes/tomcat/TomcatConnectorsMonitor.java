@@ -302,6 +302,9 @@ public class TomcatConnectorsMonitor implements ConnectorsMonitor {
     }
 
     private static long toLong(Object value) {
+        if (value == null) {
+            throw new IllegalStateException("The MBean attribute has no value");
+        }
         return parseLong(value.toString());
     }
 }

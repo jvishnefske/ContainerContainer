@@ -63,8 +63,6 @@ import java.util.stream.Stream;
 @Reloadable(beanClass = MetricsService.class, initAfter = TaskService.class)
 public class MetricsServiceImpl implements ContextCreationListener, MetricsService {
     private static final Logger log = LoggerFactory.getLogger(MetricsServiceImpl.class);
-    private static final Logger metricsLogger = LoggerFactory.getLogger("METRICS");
-    private static final Logger metricEventsLogger = LoggerFactory.getLogger("METRICS_EVENTS");
 
     public static final String ARTIFACTORY_METRICS_ENABLED = "artifactory.metrics.enabled";
     private static final String ARTIFACTORY_METRICS_EXCLUDE = "artifactory.metrics.exclude";
@@ -152,7 +150,8 @@ public class MetricsServiceImpl implements ContextCreationListener, MetricsServi
             log.debug("Exception occurred while reading metrics interval configuration, " +
                     "hence using defaults 60 seconds as the interval", e);
         }
-        metricsCollector = mHelper.start(metricsLogger, metricEventsLogger, interval, scheduledExecutorService);
+        metricsCollector = mHelper.start(MetricsLogs.METRICS, MetricsLogs.METRIC_EVENTS, interval,
+                scheduledExecutorService);
         setLineBreakConfig(sysConfig);
         metricServiceRunning = true;
         log.info("Metric Framework service is started and is running in background...");
@@ -341,6 +340,17 @@ public class MetricsServiceImpl implements ContextCreationListener, MetricsServi
                 log.error("{} writer failed writing additional metrics", writer.getClass().getName(), error);
                 target.getBuffer().setLength(offset);
             }
+        }
+    }
+
+    /**
+     * The file loggers that the metrics are written to.
+     */
+    private static final class MetricsLogs {
+        private static final Logger METRICS = LoggerFactory.getLogger("METRICS");
+        private static final Logger METRIC_EVENTS = LoggerFactory.getLogger("METRICS_EVENTS");
+
+        private MetricsLogs() {
         }
     }
 }

@@ -42,6 +42,7 @@ import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.artifactory.descriptor.repo.RepoType.Docker;
 import static org.artifactory.descriptor.repo.RepoType.Generic;
@@ -873,8 +874,8 @@ class RepoConfigCacheTest extends ArtifactoryHomeBoundJUnitTest {
         RepoConfigCache repoConfigCache = new RepoConfigCache(Long.MAX_VALUE, Long.MAX_VALUE, Integer.MAX_VALUE,
                 Double.MAX_VALUE, getAllRepoConfigsFunction, getRepoConfigByKeyFunctionMock, null,
                 null, getAllBasicRepoConfigsFunction);
-        ReflectionTestUtils.setField(repoConfigCache, "cachedBasicRepoConfigs",
-                new ConcurrentHashMap<>(allBasicRepoConfigsMap));
+        ((AtomicReference<Object>) ReflectionTestUtils.getField(repoConfigCache, "cachedBasicRepoConfigs"))
+                .set(new ConcurrentHashMap<>(allBasicRepoConfigsMap));
         // Act
         RepoConfig result = repoConfigCache.getByKey("repo1");
         // Assert

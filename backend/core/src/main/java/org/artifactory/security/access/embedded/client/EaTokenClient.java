@@ -9,6 +9,7 @@
 
 package org.artifactory.security.access.embedded.client;
 
+import com.google.common.base.Strings;
 import com.google.common.cache.CacheBuilder;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JOSEObjectType;
@@ -351,7 +352,8 @@ final class EaTokenClient {
 
     private boolean isRevoked(JwtAccessToken token) {
         String jti = token.getTokenId();
-        if (jti == null) {
+        if (Strings.isNullOrEmpty(jti)) {
+            // a token without an id cannot be looked up, so it counts as revoked
             return true;
         }
         EaOutcome<Optional<EaToken>> found = rt.store().getToken(jti);

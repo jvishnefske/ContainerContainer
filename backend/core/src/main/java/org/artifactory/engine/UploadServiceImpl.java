@@ -900,9 +900,13 @@ public class UploadServiceImpl implements UploadService, GracefulShutdownAware {
     void uploadItemWithContent(ArtifactoryRequest request, ArtifactoryResponse response, LocalRepo<?, ?> repo,
             RepoResource res, InputStream inputStream)
             throws RepoRejectException, BinaryRejectedException, IOException {
+        if (!(res.getInfo() instanceof MutableRepoResourceInfo info)) {
+            throw new IllegalArgumentException("Cannot upload content for " + res.getRepoPath()
+                    + ": the resource has no mutable info");
+        }
         // Update the last modified
         long lastModified = request.getLastModified() > 0 ? request.getLastModified() : System.currentTimeMillis();
-        ((MutableRepoResourceInfo) res.getInfo()).setLastModified(lastModified);
+        info.setLastModified(lastModified);
         RepoPath repoPath = res.getRepoPath();
         Properties properties =
                 populateAndValidateItemPropertiesFromRequest(request, inputStream, repoPath, authService,

@@ -62,6 +62,9 @@ public class TaskTypePredicate implements Predicate<Task> {
         if (delegate != null && delegate.test(input)) {
             return true;
         }
+        if (input == null) {
+            return false;
+        }
         for (Class<? extends TaskCallback> type : types) {
             if (ClassUtils.isAssignable(type, input.getType())) {
                 return true;

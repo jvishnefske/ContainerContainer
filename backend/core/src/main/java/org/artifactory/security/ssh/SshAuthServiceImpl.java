@@ -219,7 +219,10 @@ public class SshAuthServiceImpl implements InternalSshAuthService {
             while (!server.isClosed() && server.isClosing()) {
                 Thread.sleep(10);
             }
-        } catch (InterruptedException | IOException e) {
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            log.error("Interrupted while stopping SSH server", e);
+        } catch (IOException e) {
             log.error("Failed to stop SSH server", e);
         }
     }

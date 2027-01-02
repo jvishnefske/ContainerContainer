@@ -151,6 +151,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static jakarta.ws.rs.core.Response.Status.TOO_MANY_REQUESTS;
 import static org.artifactory.common.ConstantValues.artifactoryProductVersion;
@@ -1410,12 +1411,16 @@ public class RemoteRepoBaseTest extends ArtifactoryHomeBoundTest {
                 .isAllowedQueryParamRewrite(mock(requestClass)), queryParamRewriteAllowed);
     }
 
+    private void setCacheField(String name, Cache<String, ?> cache) {
+        ((AtomicReference<Object>) ReflectionTestUtils.getField(httpRepo, name)).set(cache);
+    }
+
     @Test(dataProvider = "urls")
     public void testListRemoteResources(String url, List<RemoteItem> expectedItems) throws IOException {
         Cache<String, List<RemoteItem>> remoteResourceCache = Caffeine.newBuilder().build();
-        ReflectionTestUtils.setField(httpRepo, "remoteResourceCache", remoteResourceCache);
+        setCacheField("remoteResourceCache", remoteResourceCache);
         Cache<String, RepoResource> missedRetrievalsCache = Caffeine.newBuilder().build();
-        ReflectionTestUtils.setField(httpRepo, "missedRetrievalsCache", missedRetrievalsCache);
+        setCacheField("missedRetrievalsCache", missedRetrievalsCache);
         RemoteRepositoryBrowser remoteBrowser = mock(RemoteRepositoryBrowser.class);
         ReflectionTestUtils.setField(httpRepo, "remoteBrowser", remoteBrowser);
         when(remoteBrowser.listContent(any())).thenReturn(List.of(new RemoteItem("cool-url", false)));

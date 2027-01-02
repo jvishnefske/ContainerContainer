@@ -144,11 +144,13 @@ public final class WasmPluginLoader implements PluginLoader {
 
     /** Loads a plugin from its manifest text and module bytes. Never throws. */
     PluginLoadResult load(String name, String fileName, String manifestText, byte[] moduleBytes) {
-        ManifestParser.Result parsedManifest = ManifestParser.parse(manifestText);
-        if (parsedManifest instanceof ManifestParser.Invalid invalid) {
-            return new PluginLoadResult.Failed(name, fileName, "Invalid WASM manifest: " + invalid.reason());
+        WasmManifest manifest;
+        switch (ManifestParser.parse(manifestText)) {
+            case ManifestParser.Invalid invalid -> {
+                return new PluginLoadResult.Failed(name, fileName, "Invalid WASM manifest: " + invalid.reason());
+            }
+            case ManifestParser.Valid valid -> manifest = valid.manifest();
         }
-        WasmManifest manifest = ((ManifestParser.Valid) parsedManifest).manifest();
         EndiveRuntime.Parsed parsed = EndiveRuntime.parse(moduleBytes);
         if (parsed instanceof EndiveRuntime.Invalid invalid) {
             return new PluginLoadResult.Failed(name, fileName, invalid.reason());

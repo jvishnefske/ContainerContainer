@@ -41,6 +41,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -74,7 +75,8 @@ public class RepoConfigCache {
     private final Function<String, RepoConfig> getRepoConfigByKeyFunction;
     private final Function<Set<String>, Map<String, RepoConfig>> getRepoConfigsByKeysFunction;
     private final Consumer<RepoConfigPropagationModel> callOnRepoConfigReloadAsync;
-    private volatile ConcurrentHashMap<String, BasicRepoConfig> cachedBasicRepoConfigs;
+    private final AtomicReference<ConcurrentHashMap<String, BasicRepoConfig>> cachedBasicRepoConfigs =
+            new AtomicReference<>();
     private final String identifier = RandomStringUtils.randomAlphabetic(4);
     private final Cache<String, Boolean> negativeLookupCache;
     private final ThreadLocal<VirtualResolveConfigCacheState> virtualResolveConfigCacheHolder = new ThreadLocal<>();
@@ -101,8 +103,10 @@ public class RepoConfigCache {
         Map<String, RepoConfig> allRepoConfigs = getAllRepoConfigsFunction.get();
         log.debug("Finishing getting all repo configs");
 
-        this.cachedBasicRepoConfigs = new ConcurrentHashMap<>(allRepoConfigs.size());
-        allRepoConfigs.values().forEach(r -> this.cachedBasicRepoConfigs.put(r.getKey(), new BasicRepoConfig(r)));
+        ConcurrentHashMap<String, BasicRepoConfig> initialBasicRepoConfigs =
+                new ConcurrentHashMap<>(allRepoConfigs.size());
+        allRepoConfigs.values().forEach(r -> initialBasicRepoConfigs.put(r.getKey(), new BasicRepoConfig(r)));
+        this.cachedBasicRepoConfigs.set(initialBasicRepoConfigs);
 
         if (useCaffeine) {
             log.info("Using Caffeine repo config cache");
@@ -145,7 +149,7 @@ public class RepoConfigCache {
      */
     public boolean existByKey(String repoKey) {
         log.trace("Checking does repo config by key: {} exist in repo cache...", repoKey);
-        boolean exist = cachedBasicRepoConfigs.containsKey(repoKey);
+        boolean exist = cachedBasicRepoConfigs.get().containsKey(repoKey);
         if (!exist && repoConfigCacheDbFallbackOnMissEnabled.getBoolean()) {
             exist = fallbackGetRepoConfigOnCacheMiss(repoKey) != null;
         }
@@ -173,7 +177,7 @@ public class RepoConfigCache {
         }
         try {
             log.trace("Getting repo config by key: {} from repo cache...", repoKey);
-            if (cachedBasicRepoConfigs.containsKey(repoKey)) {
+            if (cachedBasicRepoConfigs.get().containsKey(repoKey)) {
                 log.trace("Repo config with key: {} is present in cache", repoKey);
                 RepoConfig config = getCacheValueCopyOrFallback(repoKey);
                 rememberInVirtualResolveConfigCache(virtualResolveConfigCache, config);
@@ -219,7 +223,7 @@ public class RepoConfigCache {
             log.warn("Can not retrieve repo config, repo key is null");
             return null;
         }
-        BasicRepoConfig basicRepoConfig = cachedBasicRepoConfigs.get(repoKey);
+        BasicRepoConfig basicRepoConfig = cachedBasicRepoConfigs.get().get(repoKey);
         if (basicRepoConfig != null) {
             log.trace("Repository config with key: {} found in cache", repoKey);
             return mapper.apply(basicRepoConfig);
@@ -320,7 +324,7 @@ public class RepoConfigCache {
     public Collection<RepoConfig> getAll() throws IllegalStateException {
         try {
             log.trace("Getting all repo config from repo cache...");
-            Collection<RepoConfig> repoConfigs = getCacheValues(cachedBasicRepoConfigs.keySet(),
+            Collection<RepoConfig> repoConfigs = getCacheValues(cachedBasicRepoConfigs.get().keySet(),
                     getAllRepoConfigsFunction);
             return repoConfigs.stream().map(RepoConfigCopyFactory::copy).toList();
         } finally {
@@ -336,7 +340,7 @@ public class RepoConfigCache {
     public Collection<RepoConfig> getAllWithoutCopy() throws IllegalStateException {
         try {
             log.trace("Getting all repo config from repo cache (no copy)...");
-            Collection<RepoConfig> repoConfigs = getCacheValues(cachedBasicRepoConfigs.keySet(),
+            Collection<RepoConfig> repoConfigs = getCacheValues(cachedBasicRepoConfigs.get().keySet(),
                     getAllRepoConfigsFunction);
             return Collections.unmodifiableCollection(repoConfigs);
         } finally {
@@ -350,7 +354,7 @@ public class RepoConfigCache {
     public Collection<BasicRepoConfig> getAllBasicConfigs() {
         try {
             log.trace("Getting all cached basic repo configs...");
-            return new ArrayList<>(cachedBasicRepoConfigs.values());
+            return new ArrayList<>(cachedBasicRepoConfigs.get().values());
         } finally {
             log.trace("Finishing getting all cached basic repo configs");
         }
@@ -365,7 +369,7 @@ public class RepoConfigCache {
     public Collection<BasicRepoConfig> getAllBasicConfigsView() {
         try {
             log.trace("Getting all cached basic repo configs (view)...");
-            return Collections.unmodifiableCollection(cachedBasicRepoConfigs.values());
+            return Collections.unmodifiableCollection(cachedBasicRepoConfigs.get().values());
         } finally {
             log.trace("Finishing getting all cached basic repo configs (view)");
         }
@@ -376,7 +380,7 @@ public class RepoConfigCache {
      */
     public int countAll() {
         log.trace("Getting all repo config count from repo cache...");
-        int size = cachedBasicRepoConfigs.size();
+        int size = cachedBasicRepoConfigs.get().size();
         log.trace("Finishing getting all repo config count from repo cache. Count: {}", size);
         return size;
     }
@@ -392,7 +396,7 @@ public class RepoConfigCache {
         if (repoConfigCacheDbFallbackOnMissEnabled.getBoolean()) {
             negativeLookupCache.invalidateAll(data.keySet());
         }
-        cachedBasicRepoConfigs.putAll(data);
+        cachedBasicRepoConfigs.get().putAll(data);
         log.trace("Finishing adding repo keys to cache");
     }
 
@@ -400,7 +404,7 @@ public class RepoConfigCache {
         if (log.isTraceEnabled()) {
             log.trace("Updating repo keys: [{}] in cache...", String.join(",", data.keySet()));
         }
-        cachedBasicRepoConfigs.putAll(data);
+        cachedBasicRepoConfigs.get().putAll(data);
         invalidateAll(data.keySet());
         log.trace("Finishing updating repo keys in cache");
     }
@@ -415,7 +419,7 @@ public class RepoConfigCache {
         if (repoConfigCacheDbFallbackOnMissEnabled.getBoolean()) {
             keys.forEach(key -> negativeLookupCache.put(key, Boolean.TRUE));
         }
-        keys.forEach(cachedBasicRepoConfigs::remove);
+        keys.forEach(cachedBasicRepoConfigs.get()::remove);
         invalidateAll(keys);
         if (log.isTraceEnabled()) {
             log.trace("Finishing repo config deletion by keys");
@@ -430,7 +434,7 @@ public class RepoConfigCache {
         if (repoConfigCacheDbFallbackOnMissEnabled.getBoolean()) {
             negativeLookupCache.invalidateAll(keyToBasicRepoConfigMap.keySet());
         }
-        cachedBasicRepoConfigs.putAll(keyToBasicRepoConfigMap);
+        cachedBasicRepoConfigs.get().putAll(keyToBasicRepoConfigMap);
         invalidateAll(keyToBasicRepoConfigMap.keySet());
         log.trace("Finishing adding and updating repo keys to cache");
     }
@@ -440,7 +444,7 @@ public class RepoConfigCache {
      */
     public Set<String> getAllRepoKeys() {
         log.trace("Getting all repo config keys from repo cache...");
-        Set<String> keys = Collections.unmodifiableSet(cachedBasicRepoConfigs.keySet());
+        Set<String> keys = Collections.unmodifiableSet(cachedBasicRepoConfigs.get().keySet());
         if (log.isTraceEnabled()) {
             log.trace("Finishing getting all repo config keys from repo cache. Keys: [{}]", String.join(",", keys));
         }
@@ -474,10 +478,10 @@ public class RepoConfigCache {
         dbRepoKeysConcurrentHashMap.putAll(dbBasicRepoConfigs);
 
         ConcurrentHashMap<String, BasicRepoConfig> copyOfOldBasicRepoConfigs =
-                new ConcurrentHashMap<>(cachedBasicRepoConfigs);
+                new ConcurrentHashMap<>(cachedBasicRepoConfigs.get());
 
         // new basic repo configs are available here
-        cachedBasicRepoConfigs = dbRepoKeysConcurrentHashMap;
+        cachedBasicRepoConfigs.set(dbRepoKeysConcurrentHashMap);
         negativeLookupCache.invalidateAll();
 
         if (log.isDebugEnabled()) {
@@ -495,8 +499,8 @@ public class RepoConfigCache {
         }
 
         copyOfOldBasicRepoConfigs.forEach((key, modification) -> {
-            if (cachedBasicRepoConfigs.containsKey(key)) {
-                if (cachedBasicRepoConfigs.get(key).getModification() != modification.getModification()) {
+            if (cachedBasicRepoConfigs.get().containsKey(key)) {
+                if (cachedBasicRepoConfigs.get().get(key).getModification() != modification.getModification()) {
                     invalidate(key);
                     log.debug("Modification date for repo {} is changed. Repo config cache has been invalidated", key);
                 }
@@ -529,7 +533,7 @@ public class RepoConfigCache {
     }
 
     public Map<String, BasicRepoConfig> getCachedBasicRepoConfigs() {
-        return Map.copyOf(cachedBasicRepoConfigs);
+        return Map.copyOf(cachedBasicRepoConfigs.get());
     }
 
     private LoadingCache<String, RepoConfig> buildCaffeineCache(
@@ -659,7 +663,7 @@ public class RepoConfigCache {
         } else {
             guavaCache.put(repoKey, config);
         }
-        cachedBasicRepoConfigs.put(repoKey, new BasicRepoConfig(config));
+        cachedBasicRepoConfigs.get().put(repoKey, new BasicRepoConfig(config));
     }
 
     private Collection<RepoConfig> getCacheValues(Set<String> repoKeys,

@@ -41,6 +41,10 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.MockitoAnnotations.openMocks;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * @author Shahaf Golan
@@ -204,11 +208,10 @@ class MavenMetadataInterceptorTest extends ArtifactoryHomeBoundJUnitTest {
         verify(remoteRepo, times(0)).getInfo(any());
 
         // Verify that the result is the blocked resource
-        assert result != null;
-        assert result.isBlocked();
-        assert result instanceof BlockedRepoResource;
-        BlockedRepoResource resultBlockedResource = (BlockedRepoResource) result;
-        assert resultBlockedResource.getBlockedType() == BlockedRepoResource.BlockedType.CURATION;
+        assertNotNull(result);
+        assertTrue(result.isBlocked());
+        BlockedRepoResource resultBlockedResource = assertInstanceOf(BlockedRepoResource.class, result);
+        assertEquals(BlockedRepoResource.BlockedType.CURATION, resultBlockedResource.getBlockedType());
     }
 
     private ResourceStreamHandle createResource(String pathToResource) {

@@ -189,8 +189,14 @@ public abstract class DbExportBase extends DbRepoImportExportBase {
             IOUtils.closeQuietly(os);
             IOUtils.closeQuietly(is);
         }
-        targetFile.setLastModified(sourceFile.getLastModified());
+        setLastModified(targetFile, sourceFile.getLastModified());
         return true;
+    }
+
+    private static void setLastModified(File file, long lastModified) {
+        if (!file.setLastModified(lastModified)) {
+            log.warn("Could not set the last modified time of exported file '{}'", file);
+        }
     }
 
     private boolean isFederatedRepository(String repoKey) {
@@ -203,7 +209,7 @@ public abstract class DbExportBase extends DbRepoImportExportBase {
         for (ChecksumInfo checksumInfo : sourceFile.getChecksumsInfo().getChecksums()) {
             File checksumFile = new File(targetFile + checksumInfo.getType().ext());
             FileUtils.writeStringToFile(checksumFile, checksumInfo.getActual(), "utf-8");
-            checksumFile.setLastModified(sourceFile.getLastModified());
+            setLastModified(checksumFile, sourceFile.getLastModified());
         }
     }
 
@@ -318,7 +324,7 @@ public abstract class DbExportBase extends DbRepoImportExportBase {
         }
         try {
             FileUtils.writeStringToFile(metadataFile, xmlData, Charsets.UTF_8.name());
-            metadataFile.setLastModified(lastModified);
+            setLastModified(metadataFile, lastModified);
         } catch (Exception e) {
             status.error("Failed to export metadata of '" +
                     metadataFile.getPath() + "' + to '" + metadataFile.getAbsolutePath(), e, log);

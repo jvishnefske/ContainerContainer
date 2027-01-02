@@ -232,7 +232,9 @@ public class QuartzTask implements InternalTask {
                 int tries = ConstantValues.taskCompletionLockTimeoutRetries.getInt();
                 long timeout = ConstantValues.taskPauseTimeoutSecs.getLong();
                 while (state == TaskState.PAUSED) {
-                    stateChanged.await(timeout, TimeUnit.SECONDS);
+                    if (!stateChanged.await(timeout, TimeUnit.SECONDS)) {
+                        log.trace("Waited {} seconds for {} to leave the paused state", timeout, this);
+                    }
                     tries--;
                     if (tries <= 0) {
                         throw new LockingException("Task " + this + " paused for more than " +
@@ -241,6 +243,7 @@ public class QuartzTask implements InternalTask {
                     log.trace("One wait for out of paused from on {}", this);
                 }
             } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
                 catchInterrupt(TaskState.PAUSED);
             }
             return state != TaskState.RUNNING;
@@ -617,6 +620,7 @@ public class QuartzTask implements InternalTask {
                     }
                 }
             } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
                 catchInterrupt(state);
             }
         } finally {
@@ -704,6 +708,7 @@ public class QuartzTask implements InternalTask {
                         "Could not acquire state lock in " + getStateLockTimeOut() + " secs");
             }
         } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             log.warn("Interrupted while trying to lock {}.", this);
         }
     }
@@ -751,6 +756,7 @@ public class QuartzTask implements InternalTask {
                 log.trace("Exiting wait for next step from {} to {} on {}", oldState, newState, this);
             }
         } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             catchInterrupt(oldState);
         }
         return newState;

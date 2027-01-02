@@ -612,8 +612,8 @@ public class ServiceTrustServiceImpl implements ServiceTrustService {
     @Override
     public void reload(CentralConfigDescriptor oldDescriptor, List<DataDiff<?>> configDiff) {
         ProxyDescriptor newDefaultProxy = centralConfigService.getDescriptor().getDefaultProxy();
-        if (oldDescriptor.getDefaultProxy() != null &&
-                oldDescriptor.getDefaultProxy().diff(newDefaultProxy)) {
+        ProxyDescriptor oldDefaultProxy = oldDescriptor.getDefaultProxy();
+        if (oldDefaultProxy != null && oldDefaultProxy.diff(newDefaultProxy)) {
             return;
         }
         tearDownHttpClient();

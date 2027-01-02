@@ -94,6 +94,15 @@ public class ItemSearchResults<T extends ItemSearchResult> implements Serializab
     }
 
     /**
+     * Runs {@code closeHandler} when the results stream is closed.
+     *
+     * @param closeHandler the action to run on close
+     */
+    public void onClose(Runnable closeHandler) {
+        results = results.onClose(closeHandler);
+    }
+
+    /**
      * Returns the counter of the full amount of results that were returned in the search (including filtered results).
      * May return -1 if the total number of results in unknown for performance reasons.
      *

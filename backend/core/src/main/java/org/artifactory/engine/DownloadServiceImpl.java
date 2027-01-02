@@ -439,6 +439,7 @@ public class DownloadServiceImpl implements InternalDownloadService, Entitlement
 
     private void processDownloadInternal(ArtifactoryRequest request, ArtifactoryResponse response,
             DownloadCtx downloadCtx) throws IOException {
+        Exception failure = null;
         try {
             Repo repository = repositoryService.repositoryByKey(request.getRepoKey());
 
@@ -480,29 +481,48 @@ public class DownloadServiceImpl implements InternalDownloadService, Entitlement
             if (!response.isCommitted()) {
                 response.sendInternalError(e, log);
             }
+            failure = e;
+            throw e;
+        } catch (RuntimeException e) {
+            failure = e;
             throw e;
         } finally {
             if (response.isSuccessful()) {
                 RepoRequests.logToContext("Request succeeded");
             }
-            try {
-                if (shouldTriggerDownloadInterceptors(request)) {
-                    if (shouldTriggerAfterDownloadWorker(request, response.isSuccessfulOrRedirect())) {
-                        log.debug("Triggering AFTER_DOWNLOAD workers");
-                        sendUnifiedAfterEvent(SupportedUnifiedEvents.AFTER_DOWNLOAD,
-                                new LifecycleIndependentArtifactoryRequest(request));
-                    }
-                    log.debug("Triggering AFTER_DOWNLOAD plugins");
-                    PluginsAddon pluginAddon = addonsManager.addonByType(PluginsAddon.class);
-                    pluginAddon.execPluginActions(AfterDownloadAction.class, new Object(), request, response);
+            runAfterDownloadInterceptors(request, response, failure);
+        }
+    }
+
+    /**
+     * Runs the AFTER_DOWNLOAD workers and plugins. When the download itself failed, a failure of theirs is added to
+     * the download's failure as suppressed instead of replacing it.
+     */
+    private void runAfterDownloadInterceptors(ArtifactoryRequest request, ArtifactoryResponse response,
+            @Nullable Exception downloadFailure) throws IOException {
+        try {
+            if (shouldTriggerDownloadInterceptors(request)) {
+                if (shouldTriggerAfterDownloadWorker(request, response.isSuccessfulOrRedirect())) {
+                    log.debug("Triggering AFTER_DOWNLOAD workers");
+                    sendUnifiedAfterEvent(SupportedUnifiedEvents.AFTER_DOWNLOAD,
+                            new LifecycleIndependentArtifactoryRequest(request));
                 }
-            } catch (WorkerStopException e) {
-                RepoRequests.logToContext("Failed to execute After Download worker: %s", e.getMessage());
-                throw e;
-            } catch (Exception e) {
-                RepoRequests.logToContext("Failed to execute After Download plugin: %s", e.getMessage());
+                log.debug("Triggering AFTER_DOWNLOAD plugins");
+                PluginsAddon pluginAddon = addonsManager.addonByType(PluginsAddon.class);
+                pluginAddon.execPluginActions(AfterDownloadAction.class, new Object(), request, response);
+            }
+        } catch (WorkerStopException e) {
+            RepoRequests.logToContext("Failed to execute After Download worker: %s", e.getMessage());
+            if (downloadFailure == null) {
                 throw e;
             }
+            downloadFailure.addSuppressed(e);
+        } catch (Exception e) {
+            RepoRequests.logToContext("Failed to execute After Download plugin: %s", e.getMessage());
+            if (downloadFailure == null) {
+                throw e;
+            }
+            downloadFailure.addSuppressed(e);
         }
     }
 
@@ -1370,7 +1390,8 @@ public class DownloadServiceImpl implements InternalDownloadService, Entitlement
 
     long getResponseLength(Request request, RepoResource resource, boolean multiRangeSupports) {
         long lastModified = resource.getLastModified();
-        String sha1 = resource.getInfo().getSha1();
+        RepoResourceInfo info = resource.getInfo();
+        String sha1 = info == null ? null : info.getSha1();
         long size = resource.getSize();
         String ifRangesString = tryToGetRangeHeaderInsensitive(HttpHeaders.IF_RANGE, request);
         String rangesString = tryToGetRangeHeaderInsensitive(HttpHeaders.RANGE, request);

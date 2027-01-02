@@ -17,6 +17,7 @@ import org.testng.annotations.AfterClass;
 import org.testng.annotations.BeforeClass;
 import org.testng.annotations.Test;
 
+import java.util.Iterator;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -80,8 +81,9 @@ public class PersistentQueueRunnerReportTest extends PersistentQueueBaseTest {
     public void finishedWithQueueEventException() {
         events(createDemoEvents());
         QueueConfiguration configuration = createIncrementalIndexQueue(((events, key) -> {
-            for (QueueEvent event : events) {
-                throw new QueueEventException(event, "fail on purpose");
+            Iterator<? extends QueueEvent> eventIterator = events.iterator();
+            if (eventIterator.hasNext()) {
+                throw new QueueEventException(eventIterator.next(), "fail on purpose");
             }
         }), 6);
         PersistentQueue persistentQueue = new PersistentQueueImpl(configuration, "repo1");
