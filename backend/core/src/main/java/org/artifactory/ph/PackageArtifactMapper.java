@@ -154,6 +154,9 @@ public final class PackageArtifactMapper {
     private static void fillArtifact(PackageArtifactBuilder artifact, RepoResource repoResource,
             PackageType packageType) {
         RepoResourceInfo info = repoResource.getInfo();
+        if (info == null) {
+            throw new IllegalArgumentException("Resource " + repoResource.getRepoPath() + " has no info to map");
+        }
         artifact.path(info.getRepoPath().getPath());
         artifact.repoKey(info.getRepoPath().getRepoKey());
         artifact.sha1(info.getSha1());

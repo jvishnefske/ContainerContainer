@@ -169,7 +169,7 @@ public class EventsLogCleanUpService implements ContextCreationListener {
         } catch (NumberFormatException e) {
             log.warn("Invalid value supplied for {} - '{}'. Using default of 4.",
                     ConstantValues.eventsCleanupIntervalHours.getPropertyName(), propValue);
-            return 4 * 3600 * 1000;
+            return 4L * 3600 * 1000;
         }
 
     }

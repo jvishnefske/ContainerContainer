@@ -109,14 +109,11 @@ public class S3RepositorySecuredHelper {
     }
 
     private static String buildPrefixPath(String hostname, String bucketName, String prefix) throws Exception {
-        String uriPath = "";
-        String encodedPrefix = encodePath(prefix, "/");
+        String encodedPrefix = prefix != null ? encodePath(prefix, "/") : null;
         if (!S3_ENDPOINT.equals(hostname)) {
-            uriPath = prefix != null ? encodedPrefix : "";
-        } else {
-            uriPath = bucketName + (prefix != null ? "/" + encodedPrefix : "");
+            return encodedPrefix != null ? encodedPrefix : "";
         }
-        return uriPath;
+        return bucketName + (encodedPrefix != null ? "/" + encodedPrefix : "");
     }
 
     private static String buildBucketPath(String endpoint, String hostname) {

@@ -107,6 +107,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -168,7 +169,7 @@ public class RepositoryConfigServiceImpl
     private FederatedRepoService federatedRepoService;
     @Nullable
     private RepoConfigChangeFactory repoConfigChangeFactory;
-    private volatile RepoConfigCache repoConfigCache;
+    private final AtomicReference<RepoConfigCache> repoConfigCache = new AtomicReference<>();
     private final ReentrantLock repoCacheCreateLock = new ReentrantLock();
 
     @Autowired
@@ -198,12 +199,12 @@ public class RepositoryConfigServiceImpl
     }
 
     private RepoConfigCache createRepoConfigCache() {
-        RepoConfigCache oldCache = this.repoConfigCache;
+        RepoConfigCache oldCache = this.repoConfigCache.get();
         try {
             log.debug("Creating repo cache. Acquire lock...");
             repoCacheCreateLock.lock();
             log.debug("Lock has been acquired. Creating repo cache instance...");
-            this.repoConfigCache = new RepoConfigCache(
+            this.repoConfigCache.set(new RepoConfigCache(
                     repoConfigCacheSyncUpMillis.getLong(),
                     repoConfigExpirationMillis.getLong(),
                     repoConfigDbBatchSize.getInt(),
@@ -212,7 +213,7 @@ public class RepositoryConfigServiceImpl
                     this::getRepoByKeyWithoutCache,
                     this::getRepoConfigsByKeysWithoutCache,
                     this::callOnRepoConfigReloadAsync,
-                    this::loadAllBasicRepoConfigsFromDb);
+                    this::loadAllBasicRepoConfigsFromDb));
             if (oldCache != null) {
                 oldCache.destroy();
             }
@@ -226,12 +227,12 @@ public class RepositoryConfigServiceImpl
 
     @Override
     public void destroy() {
-        repoConfigCache.destroy();
+        repoConfigCache.get().destroy();
     }
 
     @VisibleForTesting
     void setRepoConfigCache(RepoConfigCache repoConfigCache) {
-        this.repoConfigCache = repoConfigCache;
+        this.repoConfigCache.set(repoConfigCache);
     }
 
     @Autowired
@@ -258,29 +259,29 @@ public class RepositoryConfigServiceImpl
     @Override
     public List<RepoConfig> getRepoConfigsByType(RepoDetailsType repoType) {
         Set<String> filteredRepoKeys = getFilteredRepoKeysByTypes(Set.of(repoType)).collect(toSet());
-        return new ArrayList<>(repoConfigCache.getRepositoryConfigsByKeys(filteredRepoKeys));
+        return new ArrayList<>(repoConfigCache.get().getRepositoryConfigsByKeys(filteredRepoKeys));
     }
 
     @Override
     public List<RepoConfig> getRepoConfigsByTypes(Set<RepoDetailsType> reposTypes) {
         Set<String> filteredRepoKeys = getFilteredRepoKeysByTypes(reposTypes).collect(toSet());
-        return new ArrayList<>(repoConfigCache.getRepositoryConfigsByKeys(filteredRepoKeys));
+        return new ArrayList<>(repoConfigCache.get().getRepositoryConfigsByKeys(filteredRepoKeys));
     }
 
     @Override
     public List<RepoConfig> getRepoConfigsByTypesAndProject(Set<RepoDetailsType> reposTypes, String projectKey) {
-        Stream<BasicRepoConfig> repoConfigStream = repoConfigCache.getAllBasicConfigs().stream()
+        Stream<BasicRepoConfig> repoConfigStream = repoConfigCache.get().getAllBasicConfigs().stream()
                 .filter(repoConfig -> reposTypes.contains(repoConfig.getRepoType()));
         repoConfigStream = filterBasicConfigByProject(repoConfigStream, projectKey);
         Set<String> filteredRepoKeys = repoConfigStream.map(BasicRepoConfig::getRepoKey).collect(toSet());
-        return new ArrayList<>(repoConfigCache.getRepositoryConfigsByKeys(filteredRepoKeys));
+        return new ArrayList<>(repoConfigCache.get().getRepositoryConfigsByKeys(filteredRepoKeys));
     }
 
     @Override
     public List<RepoConfig> getRepoConfigsByProjectAndType(Function<String, Boolean> projectFilter,
             Set<RepoDetailsType> types) {
         Set<String> filteredRepoKeys = getFilteredRepoKeysByProjectAndTypes(projectFilter, types).collect(toSet());
-        return new ArrayList<>(repoConfigCache.getRepositoryConfigsByKeys(filteredRepoKeys));
+        return new ArrayList<>(repoConfigCache.get().getRepositoryConfigsByKeys(filteredRepoKeys));
     }
 
     @Override
@@ -291,7 +292,7 @@ public class RepositoryConfigServiceImpl
 
     @VisibleForTesting
     Stream<String> getFilteredRepoKeysByTypes(Set<RepoDetailsType> repoTypes) {
-        return repoConfigCache.getAllBasicConfigs().stream()
+        return repoConfigCache.get().getAllBasicConfigs().stream()
                 .filter(repoConfig -> repoTypes.contains(repoConfig.getRepoType()))
                 .map(BasicRepoConfig::getRepoKey);
     }
@@ -338,7 +339,7 @@ public class RepositoryConfigServiceImpl
 
     private List<RepoConfig> getRepoConfigsBySearchPatternInternal(Set<RepoDetailsType> repoDetailsTypes,
             Set<RepoType> repoTypes, String projectKey, String search) {
-        Stream<BasicRepoConfig> repoConfigs = repoConfigCache.getAllBasicConfigs().stream();
+        Stream<BasicRepoConfig> repoConfigs = repoConfigCache.get().getAllBasicConfigs().stream();
         if (repoDetailsTypes != null) {
             repoConfigs = repoConfigs.filter(repoConfig -> repoDetailsTypes.contains(repoConfig.getRepoType()));
         }
@@ -353,7 +354,7 @@ public class RepositoryConfigServiceImpl
         if (filteredRepoKeys.isEmpty()) {
             return Collections.emptyList();
         }
-        return new ArrayList<>(repoConfigCache.getRepositoryConfigsByKeys(filteredRepoKeys));
+        return new ArrayList<>(repoConfigCache.get().getRepositoryConfigsByKeys(filteredRepoKeys));
     }
 
     private Stream<String> filterByPattern(Stream<String> repoConfigs, String search) {
@@ -365,23 +366,23 @@ public class RepositoryConfigServiceImpl
 
     @Override
     public List<RepoConfig> getRepoConfigsByPackageType(RepoType packageType) {
-        Collection<BasicRepoConfig> allBasicRepoConfigs = repoConfigCache.getAllBasicConfigs();
+        Collection<BasicRepoConfig> allBasicRepoConfigs = repoConfigCache.get().getAllBasicConfigs();
         Set<String> filteredRepoKeys = allBasicRepoConfigs.stream()
                 .filter(repoConfig -> packageType.equals(repoConfig.getPackageType()))
                 .map(BasicRepoConfig::getRepoKey)
                 .collect(toSet());
-        return new ArrayList<>(repoConfigCache.getRepositoryConfigsByKeys(filteredRepoKeys));
+        return new ArrayList<>(repoConfigCache.get().getRepositoryConfigsByKeys(filteredRepoKeys));
     }
 
     @Override
     public List<RepoConfig> getRepoConfigsByTypeAndPackageType(Set<RepoDetailsType> type, RepoType packageType) {
         return new ArrayList<>(
-                repoConfigCache.getRepositoryConfigsByKeys(getRepoConfigKeysByTypeAndPackageType(type, packageType)));
+                repoConfigCache.get().getRepositoryConfigsByKeys(getRepoConfigKeysByTypeAndPackageType(type, packageType)));
     }
 
     @Override
     public Set<String> getRepoConfigKeysByTypeAndPackageType(Set<RepoDetailsType> type, RepoType packageType) {
-        Collection<BasicRepoConfig> allBasicRepoConfigs = repoConfigCache.getAllBasicConfigs();
+        Collection<BasicRepoConfig> allBasicRepoConfigs = repoConfigCache.get().getAllBasicConfigs();
         return allBasicRepoConfigs.stream()
                 .filter(repoConfig -> packageType.equals(repoConfig.getPackageType()) &&
                         type.contains(repoConfig.getRepoType()))
@@ -391,7 +392,7 @@ public class RepositoryConfigServiceImpl
 
     @Override
     public Set<String> getRepoConfigKeysByType(Set<RepoDetailsType> type) {
-        Collection<BasicRepoConfig> allBasicRepoConfigs = repoConfigCache.getAllBasicConfigs();
+        Collection<BasicRepoConfig> allBasicRepoConfigs = repoConfigCache.get().getAllBasicConfigs();
         return allBasicRepoConfigs.stream()
                 .filter(repoConfig -> type.contains(repoConfig.getRepoType()))
                 .map(BasicRepoConfig::getRepoKey)
@@ -613,7 +614,7 @@ public class RepositoryConfigServiceImpl
                 : Set.of();
         storageService.bulkInsertRepositoryConfigs(reposToCreate, rootFoldersToCreate);
         if (!reposToCreate.isEmpty()) {
-            repoConfigCache.addRepoConfigKeys(dbInfoBlobListToRepoKeyAndModificationMap(reposToCreate));
+            repoConfigCache.get().addRepoConfigKeys(dbInfoBlobListToRepoKeyAndModificationMap(reposToCreate));
             if (propagateChanges) {
                 propagateRepoConfigChanges(typeToChanges);
             }
@@ -770,7 +771,7 @@ public class RepositoryConfigServiceImpl
             log.info("Cannot update repository config '{}', import is still in progress", repoKey);
             return;
         }
-        RepoConfig repositoryConfig = repoConfigCache.getByKey(repoKey);
+        RepoConfig repositoryConfig = repoConfigCache.get().getByKey(repoKey);
         RepoConfig oldRepoConfig = getRepoConfigByKey(repositoryConfig.getKey());
         if (oldRepoConfig != null) {
             globalValidation(Set.of(oldRepoConfig));
@@ -818,7 +819,7 @@ public class RepositoryConfigServiceImpl
         if (isImport) {
             return getRepoConfigFromDb(repoKey);
         }
-        return repoConfigCache.getByKey(repoKey);
+        return repoConfigCache.get().getByKey(repoKey);
     }
 
     private RepoConfig getRepoConfigFromDb(String repoKey) {
@@ -874,38 +875,38 @@ public class RepositoryConfigServiceImpl
 
     @Override
     public boolean existsByRepoKey(String repoKey) {
-        return !StringUtils.isBlank(repoKey) && repoConfigCache.existByKey(repoKey);
+        return !StringUtils.isBlank(repoKey) && repoConfigCache.get().existByKey(repoKey);
     }
 
     @Override
     public boolean existsByKeyIgnoreCase(String repoKey) {
-        return !StringUtils.isBlank(repoKey) && repoConfigCache.getAllRepoKeys().stream()
+        return !StringUtils.isBlank(repoKey) && repoConfigCache.get().getAllRepoKeys().stream()
                 .anyMatch(key -> key.compareToIgnoreCase(repoKey) == 0);
     }
 
     @Override
     public Collection<RepoConfig> getAllRepoConfigs() {
-        return repoConfigCache.getAll();
+        return repoConfigCache.get().getAll();
     }
 
     @Override
     public Collection<BasicRepoConfig> getAllBasicRepoConfigsView() {
-        return repoConfigCache.getAllBasicConfigsView();
+        return repoConfigCache.get().getAllBasicConfigsView();
     }
 
     @Override
     public Collection<RepoConfig> getAllRepoConfigsForRebuild() {
-        return repoConfigCache.getAllWithoutCopy();
+        return repoConfigCache.get().getAllWithoutCopy();
     }
 
     @Override
     public Set<String> getAllRepoConfigKeys() {
-        return repoConfigCache.getAllRepoKeys();
+        return repoConfigCache.get().getAllRepoKeys();
     }
 
     @Override
     public Set<RepoConfig> getRepoConfigsByKeys(Collection<String> repoKeys) {
-        return getRepoConfigsByKeys(repoKeys, repoConfigCache.getAllRepoKeys());
+        return getRepoConfigsByKeys(repoKeys, repoConfigCache.get().getAllRepoKeys());
     }
 
     @Override
@@ -940,12 +941,15 @@ public class RepositoryConfigServiceImpl
     @Override
     public <T> ExtendedRepositoryConfig<T> getExtendedRepoConfigByKey(String repoKey, Class<T> type) {
         RepoConfig repo = getRepoConfigByKey(repoKey);
+        if (repo == null) {
+            throw new IllegalArgumentException("No repository configuration for key '" + repoKey + "'");
+        }
         return new ExtendedRepositoryConfig<>(repo, getDeserializedType(type, repo));
     }
 
     @Override
     public Map<String, String> getPackageConfigByRepoKey(String repoKey) {
-        RepoConfig repoConfig = repoConfigCache.getByKey(repoKey);
+        RepoConfig repoConfig = repoConfigCache.get().getByKey(repoKey);
         if (repoConfig == null) {
             return Map.of();
         }
@@ -1018,7 +1022,7 @@ public class RepositoryConfigServiceImpl
 
     @Override
     public <T> T getPackageConfigByRepoKey(String repoKey, Class<T> packageTypeModel) {
-        RepoConfig repoConfig = repoConfigCache.getByKey(repoKey);
+        RepoConfig repoConfig = repoConfigCache.get().getByKey(repoKey);
         if (repoConfig == null) {
             return null;
         }
@@ -1112,7 +1116,7 @@ public class RepositoryConfigServiceImpl
 
     @Override
     public int countAll() {
-        return repoConfigCache.countAll();
+        return repoConfigCache.get().countAll();
     }
 
     @Override
@@ -1127,7 +1131,7 @@ public class RepositoryConfigServiceImpl
         RepoConfigCache oldCache = createRepoConfigCache();
         ContextHelper.get().beanForType(RepositoryConfigService.class)
                 .calculateCacheDiffAndReloadAsync(oldCache.getCachedBasicRepoConfigs(),
-                        repoConfigCache.getCachedBasicRepoConfigs());
+                        repoConfigCache.get().getCachedBasicRepoConfigs());
     }
 
     @Override
@@ -1139,7 +1143,7 @@ public class RepositoryConfigServiceImpl
 
     @Override
     public List<String> getLocalAndFederatedRepoConfigsExcludingInfoRepoKeys() {
-        return repoConfigCache.getAllBasicConfigs().stream()
+        return repoConfigCache.get().getAllBasicConfigs().stream()
                 .filter(repoConfig -> Set.of(LOCAL, FEDERATED).contains(repoConfig.getRepoType()))
                 .filter(repoConfig -> !isInfoRepo(repoConfig.getPackageType()) &&
                         !isHiddenRepo(repoConfig.getRepoKey()))
@@ -1191,7 +1195,7 @@ public class RepositoryConfigServiceImpl
                 getLocalRepoConfigKeysExcludingInfoRepos(includeShippingOrBillingLogsRepos)
         );
         return new ArrayList<>(
-                repoConfigCache.getRepositoryConfigsByKeys(repoKeys).stream().map(LocalConfig.class::cast).toList());
+                repoConfigCache.get().getRepositoryConfigsByKeys(repoKeys).stream().map(LocalConfig.class::cast).toList());
     }
 
     @Override
@@ -1203,7 +1207,7 @@ public class RepositoryConfigServiceImpl
 
     @Override
     public boolean hasRepositoriesByProjectAndTypes(String projectKey, Set<RepoDetailsType> types) {
-        Stream<BasicRepoConfig> repoConfigs = repoConfigCache.getAllBasicConfigs().stream();
+        Stream<BasicRepoConfig> repoConfigs = repoConfigCache.get().getAllBasicConfigs().stream();
         repoConfigs = filterByTypes(repoConfigs, types);
         repoConfigs = repoConfigs
                 .filter(repoConfig -> !isInfoRepo(repoConfig.getPackageType()))
@@ -1244,7 +1248,7 @@ public class RepositoryConfigServiceImpl
 
     @Override
     public List<String> getLocalRepoConfigKeysExcludingInfoRepos(boolean includeShippingOrBillingLogsRepos) {
-        return repoConfigCache.getAllBasicConfigs().stream()
+        return repoConfigCache.get().getAllBasicConfigs().stream()
                 .filter(repoConfig -> Objects.equals(LOCAL, repoConfig.getRepoType()))
                 .filter(repoConfig -> !isInfoRepo(repoConfig.getPackageType()) &&
                         !isHiddenRepo(repoConfig.getRepoKey(), includeShippingOrBillingLogsRepos))
@@ -1278,7 +1282,7 @@ public class RepositoryConfigServiceImpl
             return;
         }
         RepoConfigPropagationModelFilter repoConfigPropagationModelFilter =
-                new RepoConfigPropagationModelFilter(repoConfigCache.getCachedBasicRepoConfigs(),
+                new RepoConfigPropagationModelFilter(repoConfigCache.get().getCachedBasicRepoConfigs(),
                         storageService, repoConfigChangeVerifyOnGetAllRepoKeysSinceSize.getInt());
         repoConfigPropagationModelFilter.filter(model);
 
@@ -1291,19 +1295,19 @@ public class RepositoryConfigServiceImpl
     }
 
     private void reloadCache(Map<String, BasicRepoConfig> createOrUpdateMap, Set<String> repoKeysToDelete) {
-        repoConfigCache.addAndUpdateRepoConfigKeys(createOrUpdateMap);
-        repoConfigCache.deleteRepoConfigsByKeys(repoKeysToDelete);
+        repoConfigCache.get().addAndUpdateRepoConfigKeys(createOrUpdateMap);
+        repoConfigCache.get().deleteRepoConfigsByKeys(repoKeysToDelete);
     }
 
     @Override
     public boolean existsByType(RepoDetailsType repoType, String repoKey) {
-        return !isInvalid(repoKey) && repoType.equals(repoConfigCache.getRepoDetailsTypeByKey(repoKey));
+        return !isInvalid(repoKey) && repoType.equals(repoConfigCache.get().getRepoDetailsTypeByKey(repoKey));
     }
 
     @Override
     public boolean existsByTypeAndPackageType(RepoDetailsType repoDetailsType, RepoType repoType, String repoKey) {
-        return !isInvalid(repoKey) && repoDetailsType.equals(repoConfigCache.getRepoDetailsTypeByKey(repoKey)) &&
-                repoType.equals(repoConfigCache.getRepoPackageTypeByKey(repoKey));
+        return !isInvalid(repoKey) && repoDetailsType.equals(repoConfigCache.get().getRepoDetailsTypeByKey(repoKey)) &&
+                repoType.equals(repoConfigCache.get().getRepoPackageTypeByKey(repoKey));
     }
 
     @Override
@@ -1311,7 +1315,7 @@ public class RepositoryConfigServiceImpl
         if (repoType == null || isInvalid(repoKey) || !existsByRepoKey(repoKey)) {
             return false;
         }
-        return repoType.equals(repoConfigCache.getRepoPackageTypeByKey(repoKey));
+        return repoType.equals(repoConfigCache.get().getRepoPackageTypeByKey(repoKey));
     }
 
     @Override
@@ -1552,6 +1556,7 @@ public class RepositoryConfigServiceImpl
 
     @VisibleForTesting
     void globalValidation(Collection<? extends RepoConfig> repoConfigs, boolean skipRepoNameValidation) {
+        Objects.requireNonNull(repoConfigs, "repoConfigs");
         configValidationService.validate(repoConfigs);
         if (!skipRepoNameValidation) {
             validateRepoNames(repoConfigs);
@@ -1621,7 +1626,7 @@ public class RepositoryConfigServiceImpl
 
     @VisibleForTesting
     public void setCache(RepoConfigCache repoConfigCache) {
-        this.repoConfigCache = repoConfigCache;
+        this.repoConfigCache.set(repoConfigCache);
     }
 
     @Override
@@ -1899,13 +1904,13 @@ public class RepositoryConfigServiceImpl
         storageService.flushBulkChanges(reposToCreate, reposToUpdate, reposToDelete,
                 rootFoldersToCreateForInsert, rootFoldersToCreateForUpdate);
         if (!reposToCreate.isEmpty()) {
-            repoConfigCache.addRepoConfigKeys(dbInfoBlobListToRepoKeyAndModificationMap(reposToCreate));
+            repoConfigCache.get().addRepoConfigKeys(dbInfoBlobListToRepoKeyAndModificationMap(reposToCreate));
         }
         if (!reposToUpdate.isEmpty()) {
-            repoConfigCache.updateRepoConfigKeys(dbInfoBlobListToRepoKeyAndModificationMap(reposToUpdate));
+            repoConfigCache.get().updateRepoConfigKeys(dbInfoBlobListToRepoKeyAndModificationMap(reposToUpdate));
         }
         if (!reposToDelete.isEmpty()) {
-            repoConfigCache.deleteRepoConfigsByKeys(reposToDelete);
+            repoConfigCache.get().deleteRepoConfigsByKeys(reposToDelete);
         }
         if (propagateChanges) {
             propagateRepoConfigChanges(mutableRepoConfigChangesByType);
@@ -2171,9 +2176,9 @@ public class RepositoryConfigServiceImpl
 
     private Collection<RepoConfig> getReposByKeysFromCache(Set<String> repoKeys) {
         Set<String> requestedRepoKeys = new HashSet<>(repoKeys);
-        Collection<String> allRepoKeys = repoConfigCache.getAllRepoKeys();
+        Collection<String> allRepoKeys = repoConfigCache.get().getAllRepoKeys();
         requestedRepoKeys.retainAll(allRepoKeys);
-        return requestedRepoKeys.isEmpty() ? List.of() : repoConfigCache.getRepositoryConfigsByKeys(requestedRepoKeys);
+        return requestedRepoKeys.isEmpty() ? List.of() : repoConfigCache.get().getRepositoryConfigsByKeys(requestedRepoKeys);
     }
 
     private Collection<RepoConfig> findRepositoriesByType(RepoDetailsType repoType, boolean isImport) {
@@ -2182,12 +2187,12 @@ public class RepositoryConfigServiceImpl
             return dbInfoBlobListToRepoConfigsSet(storageService.findRepositoriesByDetailsType(typeAsString));
         }
         Set<String> filteredRepoKeys = findRepositoryKeysByType(repoType);
-        return new ArrayList<>(repoConfigCache.getRepositoryConfigsByKeys(filteredRepoKeys));
+        return new ArrayList<>(repoConfigCache.get().getRepositoryConfigsByKeys(filteredRepoKeys));
     }
 
     @Nonnull
     private Set<String> findRepositoryKeysByType(@Nonnull RepoDetailsType repoType) {
-        Collection<BasicRepoConfig> allBasicRepoConfigs = repoConfigCache.getAllBasicConfigs();
+        Collection<BasicRepoConfig> allBasicRepoConfigs = repoConfigCache.get().getAllBasicConfigs();
         return allBasicRepoConfigs.stream()
                 .filter(repoConfig -> repoType.equals(repoConfig.getRepoType()))
                 .map(BasicRepoConfig::getRepoKey)
@@ -2214,7 +2219,7 @@ public class RepositoryConfigServiceImpl
         Set<String> updatedRepoKeys = model.getRepoConfigUpdatedKeys();
         Set<String> deletedRepoKeys = model.getRepoConfigDeletedKeys();
         RepoConfigChangesReloadFactory repoConfigChangesReloadFactory =
-                new RepoConfigChangesReloadFactory(repoConfigCache::getRepositoryConfigsByKeys,
+                new RepoConfigChangesReloadFactory(repoConfigCache.get()::getRepositoryConfigsByKeys,
                         this::getRepoConfigsFromDb);
         return repoConfigChangesReloadFactory.create(createdRepoKeys, updatedRepoKeys, deletedRepoKeys);
     }
@@ -2271,13 +2276,13 @@ public class RepositoryConfigServiceImpl
         if (copyOfRequestedKeys.isEmpty()) {
             return Set.of();
         }
-        return new HashSet<>(repoConfigCache.getRepositoryConfigsByKeys(copyOfRequestedKeys));
+        return new HashSet<>(repoConfigCache.get().getRepositoryConfigsByKeys(copyOfRequestedKeys));
     }
 
     @Override
     public <T, Y extends Exception> T runWithVirtualResolveConfigCache(String virtualRepoKey,
             SupplierWithError<T, Y> supplier) throws Y {
-        return repoConfigCache.runWithVirtualResolveConfigCache(virtualRepoKey, supplier);
+        return repoConfigCache.get().runWithVirtualResolveConfigCache(virtualRepoKey, supplier);
     }
 
     public List<RepoConfig> filterRepoConfigsAllowedForImport(List<RepoConfig> repoConfigs) {

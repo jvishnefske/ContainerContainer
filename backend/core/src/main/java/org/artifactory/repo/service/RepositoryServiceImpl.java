@@ -210,6 +210,7 @@ import org.artifactory.request.InternalRequestContext;
 import org.artifactory.request.NullRequestContext;
 import org.artifactory.request.RepoRequests;
 import org.artifactory.resource.FileResource;
+import org.artifactory.resource.RepoResourceInfo;
 import org.artifactory.resource.ResolvedResource;
 import org.artifactory.resource.ResourceStreamHandle;
 import org.artifactory.resource.UnfoundRepoResource;
@@ -3047,8 +3048,9 @@ public class RepositoryServiceImpl implements InternalRepositoryService, Entitle
 
     private ChecksumsInfo getExpectedChecksums(StoringRepo repo, SaveResourceContext saveContext) {
         //Expected checksums are passed on the RepoResource, use them only if the checksum policy requires it.
-        return repo.getChecksumPolicy().shouldVerifyBadClientChecksum()
-                ? saveContext.getRepoResource().getInfo().getChecksumsInfo() : null;
+        RepoResourceInfo info = saveContext.getRepoResource().getInfo();
+        return repo.getChecksumPolicy().shouldVerifyBadClientChecksum() && info != null
+                ? info.getChecksumsInfo() : null;
     }
 
     @Override

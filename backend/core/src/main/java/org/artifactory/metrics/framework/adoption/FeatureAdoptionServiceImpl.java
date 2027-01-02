@@ -31,7 +31,6 @@ import org.springframework.stereotype.Service;
 public class FeatureAdoptionServiceImpl implements FeatureAdoptionService, ContextCreationListener {
 
     private static final Logger log = LoggerFactory.getLogger(FeatureAdoptionServiceImpl.class);
-    private static final Logger faLogger = LoggerFactory.getLogger("USAGE_METRICS");
     private static final String SERVICE_NAME = "artifactory";
     static final String FEATURE_ADOPTION_DOMAIN = "adoption";
     static final String ARTIFACTORY_FA_METRICS_INTERVAL = "artifactory.usageMetrics.intervalSecs";
@@ -61,7 +60,7 @@ public class FeatureAdoptionServiceImpl implements FeatureAdoptionService, Conte
             return;
         }
         scheduledExecutorService = executorHelper.createMetricsScheduledExecutorService();
-        metricsHelper.startAdoption(faLogger, initCollectionInterval(ArtifactoryHome.get().getSysConfig()),
+        metricsHelper.startAdoption(UsageMetricsLog.LOG, initCollectionInterval(ArtifactoryHome.get().getSysConfig()),
                 scheduledExecutorService);
         faServiceRunning = true;
         log.info("Usage Metrics service is started and running in the background...");
@@ -137,5 +136,15 @@ public class FeatureAdoptionServiceImpl implements FeatureAdoptionService, Conte
 
     private interface ConsumerWithThrowsException<T> {
         void accept(T t) throws Exception;
+    }
+
+    /**
+     * The file logger that the feature adoption metrics are written to.
+     */
+    private static final class UsageMetricsLog {
+        private static final Logger LOG = LoggerFactory.getLogger("USAGE_METRICS");
+
+        private UsageMetricsLog() {
+        }
     }
 }

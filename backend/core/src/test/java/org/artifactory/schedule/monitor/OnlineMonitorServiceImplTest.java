@@ -186,7 +186,7 @@ class OnlineMonitorServiceImplTest extends ArtifactoryHomeBoundJUnitTest {
                     .getKeepAliveTime(TimeUnit.SECONDS));
         } finally {
             onlineMonitorService.destroy();
-            assert onlineMonitorService.onlineMonitorScheduler != null;
+            assertNotNull(onlineMonitorService.onlineMonitorScheduler);
             assertTrue(onlineMonitorService.onlineMonitorScheduler.isShutdown());
         }
     }

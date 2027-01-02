@@ -64,6 +64,8 @@ public final class EaKeyMaterial {
 
     private static final String SIGNATURE_ALGORITHM = "SHA256withRSA";
     private static final int PEM_LINE = 64;
+    /** Shared: SecureRandom is thread-safe and seeding a new one per key pair is wasted work. */
+    private static final SecureRandom RANDOM = new SecureRandom();
 
     private EaKeyMaterial() {
     }
@@ -81,16 +83,15 @@ public final class EaKeyMaterial {
      */
     public static EaOutcome<SigningKeys> generate(ServiceId accessServiceId, Clock clock) {
         try {
-            SecureRandom random = new SecureRandom();
             KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
-            generator.initialize(KEY_BITS, random);
+            generator.initialize(KEY_BITS, RANDOM);
             KeyPair pair = generator.generateKeyPair();
             Instant now = clock.instant();
             X500Name name = new X500NameBuilder(BCStyle.INSTANCE)
                     .addRDN(BCStyle.CN, ServiceId.ROOT_CRT_CN_PREFIX + accessServiceId.getFormattedName())
                     .build();
             X509v3CertificateBuilder builder = new JcaX509v3CertificateBuilder(name,
-                    new BigInteger(127, random).add(BigInteger.ONE), Date.from(now.minus(BACKDATE)),
+                    new BigInteger(127, RANDOM).add(BigInteger.ONE), Date.from(now.minus(BACKDATE)),
                     Date.from(now.plus(VALIDITY)), name, pair.getPublic());
             builder.addExtension(Extension.basicConstraints, true, new BasicConstraints(true));
             builder.addExtension(Extension.keyUsage, true,

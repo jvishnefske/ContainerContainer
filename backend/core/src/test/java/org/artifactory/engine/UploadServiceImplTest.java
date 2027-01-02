@@ -30,6 +30,7 @@ import org.artifactory.repo.service.InternalRepositoryService;
 import org.artifactory.repo.service.RepositoryServiceImpl;
 import org.artifactory.request.ArtifactoryRequest;
 import org.artifactory.request.InternalArtifactoryResponse;
+import org.artifactory.resource.BlockedRepoResource;
 import org.artifactory.resource.MutableRepoResourceInfo;
 import org.artifactory.sh.acl.ArtifactoryBinaryService;
 import org.artifactory.spring.InternalArtifactoryContext;
@@ -378,6 +379,17 @@ public class UploadServiceImplTest extends ArtifactoryHomeBoundTest {
         when(requestMock.getHeaderValues(HttpHeaders.USER_AGENT))
                 .thenReturn(Collections.enumeration(List.of(headerValue)));
         assertEquals(uploadService.includeSha256Value(requestMock), expected);
+    }
+
+    @Test
+    public void uploadingContentForAResourceWithoutMutableInfoFails() {
+        UploadServiceImpl uploadService = new UploadServiceImpl();
+        BlockedRepoResource blocked = new BlockedRepoResource(RepoPathFactory.create("repo", "a/b.jar"), "blocked",
+                BlockedRepoResource.BlockedType.XRAY);
+        InternalArtifactoryRequest request = new InternalArtifactoryRequest(blocked.getRepoPath(), false);
+        assertThrows(IllegalArgumentException.class,
+                () -> uploadService.uploadItemWithContent(request, new InternalArtifactoryResponse(),
+                        mock(LocalRepo.class), blocked, new ByteArrayInputStream(new byte[0])));
     }
 
     @Test

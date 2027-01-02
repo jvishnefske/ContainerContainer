@@ -11,6 +11,7 @@
 
 package org.artifactory.addon.plugin.wasm;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -37,6 +38,23 @@ public sealed interface EffectResult {
             headers = Map.copyOf(headers);
             body = body.clone();
             Objects.requireNonNull(error, "error");
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof HttpGet that && ok == that.ok && status == that.status
+                    && headers.equals(that.headers) && Arrays.equals(body, that.body) && error.equals(that.error);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Objects.hash(ok, status, headers, error) + Arrays.hashCode(body);
+        }
+
+        @Override
+        public String toString() {
+            return "HttpGet[ok=" + ok + ", status=" + status + ", headers=" + headers + ", body=" + body.length
+                    + " bytes, error=" + error + "]";
         }
 
         /** @return a failed result with {@code error} */

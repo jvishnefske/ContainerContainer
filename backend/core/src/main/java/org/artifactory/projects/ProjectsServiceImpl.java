@@ -70,6 +70,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -98,7 +99,7 @@ public class ProjectsServiceImpl implements ProjectsService, AccessClientUpdateL
     private final AtomicBoolean isProjectStorageQuotaNotificationJobRunning = new AtomicBoolean(false);
     private final Object clientLock = new Object();
     private AccessService accessService;
-    private volatile GrpcProjectClient grpcProjectClient;
+    private final AtomicReference<GrpcProjectClient> grpcProjectClient = new AtomicReference<>();
     private StorageService storageService;
     private TaskService taskService;
     private RepositoryService repositoryService;
@@ -149,27 +150,29 @@ public class ProjectsServiceImpl implements ProjectsService, AccessClientUpdateL
     @Override
     public void onClientUpdate() {
         synchronized (clientLock) {
-            grpcProjectClient = null;
+            grpcProjectClient.set(null);
         }
     }
 
     @VisibleForTesting
     GrpcProjectClient getGrpcProjectClient() {
-        GrpcProjectClient client = grpcProjectClient;
+        GrpcProjectClient client = grpcProjectClient.get();
         if (client != null) {
             return client;
         }
         synchronized (clientLock) {
-            if (grpcProjectClient == null) {
+            client = grpcProjectClient.get();
+            if (client == null) {
                 log.debug("Initiating new cachedGrpcProject client");
                 AccessClient accessClient = accessService.getAccessClient();
                 if (accessClient == null) {
                     throw new AccessClientStateException(
                             "Failed to acquire Access project gRPC client. Access might not be initiated");
                 }
-                grpcProjectClient = accessClient.cachedGrpcProject();
+                client = accessClient.cachedGrpcProject();
+                grpcProjectClient.set(client);
             }
-            return grpcProjectClient;
+            return client;
         }
     }
 
@@ -902,7 +905,8 @@ public class ProjectsServiceImpl implements ProjectsService, AccessClientUpdateL
         if (!isAuthenticated(authentication)) {
             return false;
         }
-        return isProjectAdmin(projectKey, getSimpleUser(authentication));
+        SimpleUser user = getSimpleUser(authentication);
+        return user != null && isProjectAdmin(projectKey, user);
     }
 
     @Override

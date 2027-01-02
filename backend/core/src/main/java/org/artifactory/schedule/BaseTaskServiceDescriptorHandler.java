@@ -21,6 +21,8 @@
 package org.artifactory.schedule;
 
 import com.google.common.collect.Sets;
+import com.google.common.util.concurrent.Uninterruptibles;
+import java.util.concurrent.TimeUnit;
 import org.artifactory.api.common.BasicStatusHolder;
 import org.artifactory.common.ConstantValues;
 import org.artifactory.descriptor.TaskDescriptor;
@@ -103,12 +105,8 @@ public abstract class BaseTaskServiceDescriptorHandler<T extends TaskDescriptor>
             numberOfTries++;
             log.warn("Exception occurred during task activation: {}", e.getMessage());
             log.debug("Exception occurred during task activation: ", e);
-            try {
-                Thread.sleep(500);
-            } catch (InterruptedException interruptedException) {
-                log.warn("Thread got interrupted: {}", interruptedException.getMessage());
-                log.debug("Thread got interrupted", interruptedException);
-            }
+            // waits out an interrupt too, and keeps it for the caller
+            Uninterruptibles.sleepUninterruptibly(500, TimeUnit.MILLISECONDS);
             activateWithRetry(taskService, newDesc, oldDescriptor, numberOfTries);
         }
     }

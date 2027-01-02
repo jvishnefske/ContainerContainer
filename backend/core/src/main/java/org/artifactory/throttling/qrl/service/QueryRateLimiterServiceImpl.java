@@ -97,7 +97,8 @@ public class QueryRateLimiterServiceImpl
     private final CoreMetricsRegistry coreMetricsRegistry;
     private final AtomicReference<List<ArtifactoryServer>> servers = new AtomicReference<>(emptyList());
     private final LoadHealerService loadHealerService;
-    private volatile Map<QueryRateLimiterType, ArtifactoryQueryRateLimiter> rateLimiters;
+    private final AtomicReference<Map<QueryRateLimiterType, ArtifactoryQueryRateLimiter>> rateLimiters =
+            new AtomicReference<>();
     private Instant lastPrintTime = Instant.now();
 
     @Autowired
@@ -323,8 +324,9 @@ public class QueryRateLimiterServiceImpl
         }
         try {
             log.info("Recalculating query rate limiter");
-            rateLimiters = getRateLimiters();
-            log.debug("Rate limiters: {}", rateLimiters);
+            Map<QueryRateLimiterType, ArtifactoryQueryRateLimiter> recalculated = getRateLimiters();
+            rateLimiters.set(recalculated);
+            log.debug("Rate limiters: {}", recalculated);
         } catch (Exception e) {
             log.error("Recalculation failed: {}", e.getMessage(), e);
         }
@@ -332,12 +334,12 @@ public class QueryRateLimiterServiceImpl
 
     @Override
     public void acquirePermit() {
-        rateLimiters.get(QRL_TYPE_THREAD_LOCAL.get()).acquirePermit();
+        rateLimiters.get().get(QRL_TYPE_THREAD_LOCAL.get()).acquirePermit();
     }
 
     @Override
     public void updateExecutionTime(int queryTime) {
-        rateLimiters.get(QRL_TYPE_THREAD_LOCAL.get()).updateExecutionTime(queryTime);
+        rateLimiters.get().get(QRL_TYPE_THREAD_LOCAL.get()).updateExecutionTime(queryTime);
     }
 
     @Override
@@ -401,7 +403,7 @@ public class QueryRateLimiterServiceImpl
                     calculatePercentage(qrlMetrics.getTotalSlowedDownByTimeQuotaMillis(), duration);
             qrlMetrics.setTotalSlowedDownPercentage(slowedDownPercentage);
             qrlMetrics.setTotalSlowedDownByTimePercentage(slowedDownTimePercentage);
-            EnabledQueryRateLimiter enabledQrl = (EnabledQueryRateLimiter) rateLimiters.get(qrlType);
+            EnabledQueryRateLimiter enabledQrl = (EnabledQueryRateLimiter) rateLimiters.get().get(qrlType);
             if (slowedDownPercentage > 0) {
                 log.info(qrlType.getMessage(),
                         enabledQrl.getPermitsPerTimeFrame(), enabledQrl.getTimeFrameMillis(), slowedDownPercentage);
@@ -420,7 +422,7 @@ public class QueryRateLimiterServiceImpl
     }
 
     private Map<QueryRateLimiterType, QueryRateLimiterMetrics> getMetricsMap() {
-        return rateLimiters.entrySet().stream()
+        return rateLimiters.get().entrySet().stream()
                 .filter(entry -> entry.getKey() != SYSTEM)
                 .collect(toMap(Map.Entry::getKey, entry -> {
                     EnabledQueryRateLimiter enabledQrl = (EnabledQueryRateLimiter) entry.getValue();

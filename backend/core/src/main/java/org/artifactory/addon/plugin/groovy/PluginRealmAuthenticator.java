@@ -16,6 +16,7 @@ import org.artifactory.security.AnonymousAuthenticationToken;
 import org.artifactory.security.MutableUserInfo;
 import org.artifactory.security.SimpleUser;
 import org.artifactory.security.UserInfo;
+import org.artifactory.security.access.AccessResponseAuthentication;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -202,7 +203,7 @@ public final class PluginRealmAuthenticator {
         }
         Class<?> type = authentication.getClass();
         return type == UsernamePasswordAuthenticationToken.class || type == PluginRealmAuthentication.class
-                || "org.artifactory.security.access.AccessResponseAuthentication".equals(type.getName());
+                || type == AccessResponseAuthentication.class;
     }
 
     private Optional<Authentication> firstClaim(Function<PluginRealm, Optional<RealmHook>> pick, String closureName,

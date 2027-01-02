@@ -42,7 +42,7 @@ public final class TokenClaimsFactory {
 
     private static final Pattern INSTANCE_ID = Pattern.compile("[A-Za-z0-9_.-]+");
     private static final Pattern CONCRETE_SERVICE_ID = Pattern.compile("[a-z][a-z0-9-]*@[A-Za-z0-9_.-]+");
-    private static final Pattern AUDIENCE_ENTRY = Pattern.compile("([a-z][a-z0-9-]*|\\*)@([^\\s@]+|\\*)");
+    private static final Pattern AUDIENCE_ENTRY = Pattern.compile("([a-z][a-z0-9-]*|\\*)@([^\\s@]+)");
 
     private final ScopeGrammar grammar;
 

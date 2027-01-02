@@ -126,10 +126,7 @@ public class MailServiceImpl implements MailService {
             Map<String, String> map = new LinkedHashMap<>();
             map.put("mail.smtp.starttls.enable", "true");
             map.put("mail.smtp.ssl.trust", config.getHost());
-            String protocols = "mail.smtp.ssl.protocols";
-            map.put(protocols, "TLSv1");
-            map.put(protocols, "TLSv1.1");
-            map.put(protocols, "TLSv1.2");
+            map.put("mail.smtp.ssl.protocols", "TLSv1.2");
             properties.putAll(map);
         }
 

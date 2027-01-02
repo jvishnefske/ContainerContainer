@@ -204,6 +204,14 @@ public class MetadataMigrationHelperTest {
         verify(metadataMigrationHelper).getMigrationTargetNodeId();
     }
 
+    @Test(expectedExceptions = IllegalStateException.class)
+    public void migrationTargetNodeIdNeedsARecordedMigration() {
+        MetadataMigrationHelper metadataMigrationHelper = new MetadataMigrationHelper(migrationStatusStorageService,
+                cursorService, nodesDao, aqlService, eventsService, repoService, metadataEntityFacade,
+                metadataEventService, nodeEventsErrorService);
+        metadataMigrationHelper.getMigrationTargetNodeId();
+    }
+
     public void testInitMigrationStatusWithNonExistingMigration() throws SQLException {
         MetadataMigrationHelper metadataMigrationHelper = spy(new MetadataMigrationHelper(migrationStatusStorageService,
                 cursorService, nodesDao, aqlService, eventsService, repoService, metadataEntityFacade,

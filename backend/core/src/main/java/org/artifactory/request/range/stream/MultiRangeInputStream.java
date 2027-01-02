@@ -59,7 +59,8 @@ public class MultiRangeInputStream extends InputStream {
     public int read() throws IOException {
         Range range = tryToPromoteRange();
         if (buffer != null) {
-            byte result = buffer[bufferPointer];
+            // read() returns the byte as 0-255 so that it is never mistaken for the -1 of the end of stream
+            int result = buffer[bufferPointer] & 0xFF;
             bufferPointer++;
             if (bufferPointer >= buffer.length) {
                 buffer = null;

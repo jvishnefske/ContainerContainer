@@ -45,6 +45,7 @@ import org.artifactory.repo.virtual.interceptor.transformer.PomTransformer;
 import org.artifactory.request.InternalRequestContext;
 import org.artifactory.request.RemoteRequestException;
 import org.artifactory.resource.FileResource;
+import org.artifactory.resource.RepoResourceInfo;
 import org.artifactory.resource.ResourceStreamHandle;
 import org.artifactory.resource.UnfoundRepoResource;
 import org.artifactory.storage.StorageException;
@@ -110,6 +111,12 @@ public class PomInterceptor extends VirtualRepoInterceptorBase {
             return resource;
         }
 
+        RepoPath responseRepoPath = resource.getResponseRepoPath();
+        if (responseRepoPath == null) {
+            // no repository served the resource (a blocked resource, for one), so there is no pom content to clean
+            return resource;
+        }
+
         if (isPomNotModifiedCached(resource)) {
             if (log.isTraceEnabled()) {
                 log.trace("Cache hit of unmodified pom '{}'", resource.getRepoPath().toPath());
@@ -121,7 +128,7 @@ public class PomInterceptor extends VirtualRepoInterceptorBase {
         PomTransformer transformer;
         String transformErrorMsgPrefix = "Failed to transform pom file";
         try {
-            String pomAsString = getResourceContentAndBumpStats(context, resource);
+            String pomAsString = getResourceContentAndBumpStats(context, resource, responseRepoPath.getRepoKey());
             transformer = new PomTransformer(pomAsString, cleanupPolicy);
             transformedPom = transformer.transform();
         } catch (RepoRejectException | BinaryRejectedException rre) {
@@ -189,12 +196,11 @@ public class PomInterceptor extends VirtualRepoInterceptorBase {
     }
 
     private Optional<String> getResourceCacheKey(RepoResource resource) {
-        return Optional.ofNullable(resource.getInfo().getSha1());
+        return Optional.ofNullable(resource.getInfo()).map(RepoResourceInfo::getSha1);
     }
 
-    private String getResourceContentAndBumpStats(InternalRequestContext context, RepoResource resource)
-            throws IOException, RepoRejectException {
-        String repoKey = resource.getResponseRepoPath().getRepoKey();
+    private String getResourceContentAndBumpStats(InternalRequestContext context, RepoResource resource,
+            String repoKey) throws IOException, RepoRejectException {
         Repo repository = repoService.repositoryByKey(repoKey);
         ResourceStreamHandle handle = repoService.getResourceStreamHandle(context, repository, resource);
         InputStream inputStream = handle.getInputStream();

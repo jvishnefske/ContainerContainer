@@ -11,6 +11,7 @@
 
 package org.artifactory.addon.plugin.wasm;
 
+import java.util.Arrays;
 import java.util.Objects;
 
 /** What running one step of a module produced: its stdout after a clean exit, or why there is none. */
@@ -26,6 +27,21 @@ public sealed interface StepOutput {
         @Override
         public byte[] stdout() {
             return stdout.clone();
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Exited that && Arrays.equals(stdout, that.stdout);
+        }
+
+        @Override
+        public int hashCode() {
+            return Arrays.hashCode(stdout);
+        }
+
+        @Override
+        public String toString() {
+            return "Exited[stdout=" + stdout.length + " bytes]";
         }
     }
 

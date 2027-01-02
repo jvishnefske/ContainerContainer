@@ -24,6 +24,7 @@ import org.artifactory.model.common.RepoPathImpl;
 import org.artifactory.repo.RepoPath;
 
 import java.util.Iterator;
+import java.util.NoSuchElementException;
 
 /**
  * An iterator of {@link org.artifactory.repo.RepoPath}. Allows iteration from the root repo path up to the input repo
@@ -49,6 +50,9 @@ class RepoPathIterator implements Iterator<RepoPath> {
 
     @Override
     public RepoPath next() {
+        if (!hasNext()) {
+            throw new NoSuchElementException("No more path elements in " + String.join("/", pathElements));
+        }
         if (current == null) {
             current = new RepoPathImpl(pathElements[0], "");
         } else {

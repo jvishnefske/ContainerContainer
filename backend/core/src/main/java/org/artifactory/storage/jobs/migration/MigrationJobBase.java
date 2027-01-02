@@ -21,6 +21,8 @@
 package org.artifactory.storage.jobs.migration;
 
 import com.google.common.collect.Maps;
+import com.google.common.util.concurrent.Uninterruptibles;
+import java.util.concurrent.TimeUnit;
 import org.apache.commons.collections4.CollectionUtils;
 import org.artifactory.addon.AddonsManager;
 import org.artifactory.addon.HaAddon;
@@ -248,14 +250,9 @@ public abstract class MigrationJobBase extends QuartzCommand {
     protected void waitBetweenBatchesIfNeeded() {
         if (currentBatchCount().get() >= batchThreshold) {
             pauseOrBreakIfNeeded();
-            try {
-                log().trace("Current batch reached sleep threshold, going to sleep for {} millis", sleepInterval);
-                Thread.sleep(sleepInterval);
-            } catch (Exception e) {
-                log.trace("", e);
-                log().trace("{} job thread interrupted while waiting between batches: {}, resuming...", jobName(),
-                        e.getMessage());
-            }
+            log().trace("Current batch reached sleep threshold, going to sleep for {} millis", sleepInterval);
+            // waits out an interrupt too, and keeps it for the caller
+            Uninterruptibles.sleepUninterruptibly(sleepInterval, TimeUnit.MILLISECONDS);
             //reset batch counter.
             currentBatchCount().set(0);
             logProgress();
@@ -312,14 +309,11 @@ public abstract class MigrationJobBase extends QuartzCommand {
         int workQueuePendingSize = getWorkQueuePendingSize();
         while (workQueuePendingSize > targetSize) {
             pauseOrBreakIfNeeded();
-            try {
-                log().debug(
-                        "There are still {} pending calculation tasks, waiting for {} millis until queue size is {}",
-                        workQueuePendingSize, sleepInterval, targetSize);
-                Thread.sleep(sleepInterval);
-            } catch (Exception e) {
-                log().debug("Interrupted while waiting for tasks to finish, resuming...", e);
-            }
+            log().debug(
+                    "There are still {} pending calculation tasks, waiting for {} millis until queue size is {}",
+                    workQueuePendingSize, sleepInterval, targetSize);
+            // waits out an interrupt too, and keeps it for the caller
+            Uninterruptibles.sleepUninterruptibly(sleepInterval, TimeUnit.MILLISECONDS);
             workQueuePendingSize = getWorkQueuePendingSize();
         }
     }
@@ -350,12 +344,9 @@ public abstract class MigrationJobBase extends QuartzCommand {
         String minimalRequiredVersion = getMinimalVersion().getVersion();
         while (nonReadyNodesExist()) {
             log().info(sleepMsg, taskToken, minimalRequiredVersion, waitForClusterSleepInterval);
-            try {
-                log().trace("{}: going to sleep for {}ms", taskToken, waitForClusterSleepInterval);
-                Thread.sleep(waitForClusterSleepInterval);
-            } catch (InterruptedException e) {
-                log().debug(taskToken + " interrupted while waiting for other nodes to upgrade, resuming...", e);
-            }
+            log().trace("{}: going to sleep for {}ms", taskToken, waitForClusterSleepInterval);
+            // waits out an interrupt too, and keeps it for the caller
+            Uninterruptibles.sleepUninterruptibly(waitForClusterSleepInterval, TimeUnit.MILLISECONDS);
         }
         log().info("{}: all nodes reached minimal version '{}', continuing execution", taskToken,
                 minimalRequiredVersion);
@@ -493,17 +484,12 @@ public abstract class MigrationJobBase extends QuartzCommand {
 
     protected void waitForSubmittedTasks() {
         while (!submittedTasks.isEmpty()) {
-            try {
-                if (log.isTraceEnabled()) {
-                    submittedTasks.keySet().forEach(job -> log.trace("Waiting for {}", job));
-                }
-                pauseOrBreakIfNeeded();
-                Thread.sleep(sleepInterval);
-            } catch (InterruptedException e) {
-                log.trace("", e);
-                log().trace("{} job thread interrupted while waiting between batches: {}, resuming...", jobName(),
-                        e.getMessage());
+            if (log.isTraceEnabled()) {
+                submittedTasks.keySet().forEach(job -> log.trace("Waiting for {}", job));
             }
+            pauseOrBreakIfNeeded();
+            // waits out an interrupt too, and keeps it for the caller
+            Uninterruptibles.sleepUninterruptibly(sleepInterval, TimeUnit.MILLISECONDS);
         }
     }
 

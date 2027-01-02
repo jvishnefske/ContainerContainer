@@ -366,11 +366,11 @@ public final class RequestResponseHelper {
     }
 
     private void setHeaderForNonAscii(ArtifactoryResponse response, RepoResource res) {
-        String filename = res.getInfo().getName(); // The filename only, NOT the full path
+        String filename = infoOf(res).getName(); // The filename only, NOT the full path
         if (filename != null && !StringUtils.isAsciiPrintable(filename)) {
             final String encodedFilename = UriUtils.encode(filename, StandardCharsets.UTF_8)
                     .replace("+", "%20");
-            final String dispositionType = contentBrowsingDisabled(res.getResponseRepoPath().getRepoKey())
+            final String dispositionType = contentBrowsingDisabled(servingRepoKey(res))
                     ? "attachment" : "inline";
             final String contentDisposition = String.format("%s; filename*=UTF-8''%s",
                                                             dispositionType,
@@ -478,10 +478,34 @@ public final class RequestResponseHelper {
     }
 
     private void updateResponseFromRepoResource(ArtifactoryResponse response, RepoResource res) {
-        setBasicHeaders(response, res, contentBrowsingDisabled(res.getResponseRepoPath().getRepoKey()));
+        setBasicHeaders(response, res, contentBrowsingDisabled(servingRepoKey(res)));
         if (res.isExpirable()) {
             noCache(response);
         }
+    }
+
+    /**
+     * @return the info of a resource that is about to be served
+     * @throws IllegalArgumentException if the resource has no info (a blocked resource, for one)
+     */
+    private static RepoResourceInfo infoOf(RepoResource res) {
+        RepoResourceInfo info = res.getInfo();
+        if (info == null) {
+            throw new IllegalArgumentException("Resource " + res.getRepoPath() + " has no info to serve");
+        }
+        return info;
+    }
+
+    /**
+     * @return the key of the repository that serves a resource
+     * @throws IllegalArgumentException if no repository serves it (a blocked resource, for one)
+     */
+    private static String servingRepoKey(RepoResource res) {
+        RepoPath responseRepoPath = res.getResponseRepoPath();
+        if (responseRepoPath == null) {
+            throw new IllegalArgumentException("Resource " + res.getRepoPath() + " is served by no repository");
+        }
+        return responseRepoPath.getRepoKey();
     }
 
     private boolean isContentLengthSet(ArtifactoryResponse response) {
@@ -490,7 +514,7 @@ public final class RequestResponseHelper {
 
     private void setBasicHeaders(ArtifactoryResponse response, RepoResource res, boolean contentBrowsingDisabled) {
         response.setLastModified(res.getLastModified());
-        RepoResourceInfo info = res.getInfo();
+        RepoResourceInfo info = infoOf(res);
         // set the sha1 as the eTag and the sha1 header
         String sha1 = info.getSha1();
         response.setEtag(sha1);

@@ -427,7 +427,8 @@ public abstract class AuthorizationServiceBase {
 
     private boolean isProjectAdmin(RepoPath repoPath, Authentication authentication) {
         String project = projectsService.getProjectKeyOfRepository(repoPath.getRepoKey());
-        return projectsService.isProjectAdmin(project, getSimpleUser(authentication));
+        SimpleUser user = getSimpleUser(authentication);
+        return user != null && projectsService.isProjectAdmin(project, user);
     }
 
     /**

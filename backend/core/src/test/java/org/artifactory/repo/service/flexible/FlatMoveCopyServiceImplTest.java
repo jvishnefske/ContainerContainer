@@ -139,7 +139,7 @@ class FlatMoveCopyServiceImplTest extends ArtifactoryHomeBoundJUnitTest {
                             any()
                     )
             );
-            assert itemInfosCaptor.getValue().size() == size;
+            assertEquals(size, itemInfosCaptor.getValue().size());
         }
     }
 

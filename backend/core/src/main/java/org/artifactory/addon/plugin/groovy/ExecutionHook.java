@@ -13,6 +13,7 @@ package org.artifactory.addon.plugin.groovy;
 
 import groovy.lang.Closure;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -76,6 +77,22 @@ public sealed interface ExecutionHook {
         @Override
         public byte[] body() {
             return body.clone();
+        }
+
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Response that && status == that.status && headers.equals(that.headers)
+                    && Arrays.equals(body, that.body);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Objects.hash(status, headers) + Arrays.hashCode(body);
+        }
+
+        @Override
+        public String toString() {
+            return "Response[status=" + status + ", headers=" + headers + ", body=" + body.length + " bytes]";
         }
     }
 

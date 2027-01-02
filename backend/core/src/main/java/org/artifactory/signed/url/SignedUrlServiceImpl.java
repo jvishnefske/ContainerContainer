@@ -70,13 +70,12 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Paths;
 import java.security.NoSuchAlgorithmException;
 import java.util.Date;
-import java.util.regex.Pattern;
 
 import static com.jfrog.sysconf.SysLayout.ETC_DIR;
 import static com.jfrog.sysconf.SysLayout.SECURITY_DIR;
 import static org.artifactory.api.rest.constant.SystemRestConstants.PATH_PARAM_SIGNATURE;
 import static org.artifactory.common.config.adapter.ArtifactoryConfigurationAdapter.SIGNING_KEY_DB_CONFIG_NAME;
-import static org.jfrog.common.ArgUtils.requireMatches;
+
 import static org.jfrog.common.ArgUtils.requireNonBlank;
 import static org.jfrog.common.ArgUtils.requirePositive;
 import static org.jfrog.common.ArgUtils.requireSatisfies;
@@ -90,7 +89,7 @@ import static org.jfrog.common.ArgUtils.requireSatisfies;
         listenOn = CentralConfigKey.none)
 public class SignedUrlServiceImpl implements SignedUrlService {
     private static final Logger log = LoggerFactory.getLogger(SignedUrlServiceImpl.class);
-    private static final Pattern PATTERN = Pattern.compile("[^/]+(/[^/]+)+/?");
+
     private static final String URL_SIGNING_KEY_FILE = "url.signing.key";
     private static final String PATH_CHECKSUM_CLAIM = "sum";
     public static final String INTERNAL_REPO = "internal_repo";
@@ -264,8 +263,25 @@ public class SignedUrlServiceImpl implements SignedUrlService {
 
     private void requireValidPath(String path) {
         requireNonBlank(path, "invalid input, path cannot be empty");
-        requireMatches(path, PATTERN,
+        requireSatisfies(path, SignedUrlServiceImpl::isRepoKeyAndPath,
                 "Invalid input, path should be in the format of repoKey/path");
+    }
+
+    /**
+     * @return whether {@code path} is two or more non-empty segments separated by '/', with an optional trailing '/'
+     */
+    static boolean isRepoKeyAndPath(String path) {
+        String withoutTrailingSlash = path.endsWith("/") ? path.substring(0, path.length() - 1) : path;
+        String[] segments = withoutTrailingSlash.split("/", -1);
+        if (segments.length < 2) {
+            return false;
+        }
+        for (String segment : segments) {
+            if (segment.isEmpty()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private String calculateSha2(String path) {

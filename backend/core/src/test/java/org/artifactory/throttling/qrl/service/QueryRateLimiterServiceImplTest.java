@@ -145,14 +145,14 @@ class QueryRateLimiterServiceImplTest extends ArtifactoryHomeBoundJUnitTest {
         qrlService =
                 new QueryRateLimiterServiceImpl(jdbcHelper, addonsManager, serversService, configsService, taskService,
                         coreMetricsRegistry, loadHealerService);
-        var rateLimiters = getField(qrlService, "rateLimiters");
+        var rateLimiters = currentRateLimiters();
         assertNull(rateLimiters);
         verify(jdbcHelper, times(0)).setQueryRateLimiter(qrlService);
     }
 
     @Test
     void testFeatureEnabled() {
-        var rateLimiters = getField(qrlService, "rateLimiters");
+        var rateLimiters = currentRateLimiters();
         assertNotNull(rateLimiters);
         verify(jdbcHelper, times(1)).setQueryRateLimiter(qrlService);
     }
@@ -381,7 +381,7 @@ class QueryRateLimiterServiceImplTest extends ArtifactoryHomeBoundJUnitTest {
     @Test
     void testAcquirePermitDefault() {
         var rateLimiters =
-                (Map<QueryRateLimiterType, ArtifactoryQueryRateLimiter>) getField(qrlService, "rateLimiters");
+                (Map<QueryRateLimiterType, ArtifactoryQueryRateLimiter>) currentRateLimiters();
         assertNotNull(rateLimiters);
         ArtifactoryQueryRateLimiter defaultQrl = spy(rateLimiters.get(DEFAULT));
         rateLimiters.put(DEFAULT, defaultQrl);
@@ -399,7 +399,7 @@ class QueryRateLimiterServiceImplTest extends ArtifactoryHomeBoundJUnitTest {
     void testAcquirePermitSystem() {
         QRL_TYPE_THREAD_LOCAL.set(SYSTEM);
         var rateLimiters =
-                (Map<QueryRateLimiterType, ArtifactoryQueryRateLimiter>) getField(qrlService, "rateLimiters");
+                (Map<QueryRateLimiterType, ArtifactoryQueryRateLimiter>) currentRateLimiters();
         assertNotNull(rateLimiters);
         ArtifactoryQueryRateLimiter defaultQrl = spy(rateLimiters.get(DEFAULT));
         rateLimiters.put(DEFAULT, defaultQrl);
@@ -415,18 +415,18 @@ class QueryRateLimiterServiceImplTest extends ArtifactoryHomeBoundJUnitTest {
 
     @Test
     void testRecalculate() {
-        var rateLimitersBefore = (Map<?, ?>) getField(qrlService, "rateLimiters");
+        var rateLimitersBefore = (Map<?, ?>) currentRateLimiters();
         qrlService.recalculate();
-        var rateLimitersAfter = (Map<?, ?>) getField(qrlService, "rateLimiters");
+        var rateLimitersAfter = (Map<?, ?>) currentRateLimiters();
         assertNotSame(rateLimitersBefore, rateLimitersAfter);
     }
 
     @Test
     void testRecalculateFeatureDisabled() {
         getBound().setProperty(qrlEnabled.getPropertyName(), "false");
-        var rateLimitersBefore = (Map<?, ?>) getField(qrlService, "rateLimiters");
+        var rateLimitersBefore = (Map<?, ?>) currentRateLimiters();
         qrlService.recalculate();
-        var rateLimitersAfter = (Map<?, ?>) getField(qrlService, "rateLimiters");
+        var rateLimitersAfter = (Map<?, ?>) currentRateLimiters();
         assertSame(rateLimitersBefore, rateLimitersAfter);
     }
 
@@ -441,7 +441,7 @@ class QueryRateLimiterServiceImplTest extends ArtifactoryHomeBoundJUnitTest {
 
     @Test
     void testOnApplicationEvent() {
-        var rateLimitersBefore = (Map<?, ?>) getField(qrlService, "rateLimiters");
+        var rateLimitersBefore = (Map<?, ?>) currentRateLimiters();
         var servers = (AtomicReference<List<ArtifactoryServer>>) getField(qrlService, "servers");
         assertNotNull(servers);
         ArtifactoryServer server = mock(ArtifactoryServer.class);
@@ -450,13 +450,13 @@ class QueryRateLimiterServiceImplTest extends ArtifactoryHomeBoundJUnitTest {
         ArtifactoryServer otherServer = mock(ArtifactoryServer.class);
         when(event.getUpdatedServers()).thenReturn(List.of(otherServer));
         qrlService.onApplicationEvent(event);
-        var rateLimitersAfter = (Map<?, ?>) getField(qrlService, "rateLimiters");
+        var rateLimitersAfter = (Map<?, ?>) currentRateLimiters();
         assertNotSame(rateLimitersBefore, rateLimitersAfter);
     }
 
     @Test
     void testOnApplicationEventNoRecalculation() {
-        var rateLimitersBefore = (Map<?, ?>) getField(qrlService, "rateLimiters");
+        var rateLimitersBefore = (Map<?, ?>) currentRateLimiters();
         var servers = (AtomicReference<List<ArtifactoryServer>>) getField(qrlService, "servers");
         assertNotNull(servers);
         ArtifactoryServer server = mock(ArtifactoryServer.class);
@@ -466,17 +466,17 @@ class QueryRateLimiterServiceImplTest extends ArtifactoryHomeBoundJUnitTest {
         ServersUpdatedEvent event = mock(ServersUpdatedEvent.class);
         when(event.getUpdatedServers()).thenReturn(List.of(server));
         qrlService.onApplicationEvent(event);
-        var rateLimitersAfter = (Map<?, ?>) getField(qrlService, "rateLimiters");
+        var rateLimitersAfter = (Map<?, ?>) currentRateLimiters();
         assertSame(rateLimitersBefore, rateLimitersAfter);
     }
 
     @Test
     void testOnApplicationEventFeatureDisabled() {
         getBound().setProperty(qrlEnabled.getPropertyName(), "false");
-        var rateLimitersBefore = (Map<?, ?>) getField(qrlService, "rateLimiters");
+        var rateLimitersBefore = (Map<?, ?>) currentRateLimiters();
         ServersUpdatedEvent event = mock(ServersUpdatedEvent.class);
         qrlService.onApplicationEvent(event);
-        var rateLimitersAfter = (Map<?, ?>) getField(qrlService, "rateLimiters");
+        var rateLimitersAfter = (Map<?, ?>) currentRateLimiters();
         assertSame(rateLimitersBefore, rateLimitersAfter);
     }
 
@@ -498,7 +498,7 @@ class QueryRateLimiterServiceImplTest extends ArtifactoryHomeBoundJUnitTest {
     @Test
     void testCollectMetrics() {
         var rateLimiters =
-                (Map<QueryRateLimiterType, ArtifactoryQueryRateLimiter>) getField(qrlService, "rateLimiters");
+                (Map<QueryRateLimiterType, ArtifactoryQueryRateLimiter>) currentRateLimiters();
         assertNotNull(rateLimiters);
         EnabledQueryRateLimiter defaultQrl = (EnabledQueryRateLimiter) spy(rateLimiters.get(DEFAULT));
         rateLimiters.put(DEFAULT, defaultQrl);
@@ -623,5 +623,9 @@ class QueryRateLimiterServiceImplTest extends ArtifactoryHomeBoundJUnitTest {
                 Arguments.of("abc", "abc["),
                 Arguments.of("", "cool")
         );
+    }
+
+    private Object currentRateLimiters() {
+        return ((AtomicReference<?>) getField(qrlService, "rateLimiters")).get();
     }
 }

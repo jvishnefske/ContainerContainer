@@ -1116,6 +1116,9 @@ public class CentralConfigServiceImpl implements InternalCentralConfigService, C
                 addonsManager.addonByType(HaAddon.class).propagateConfigReload();
             }
         } catch (InterruptedException | ExecutionException e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
             // If the error is ConfigurationException then we shouldn't throw 500
             // but 400 bad request.
             Throwable cause = e.getCause();
@@ -1318,7 +1321,7 @@ public class CentralConfigServiceImpl implements InternalCentralConfigService, C
 
     @Override
     public ProxyDescriptor getServiceProxyByKey(String serviceKey) {
-        return getDescriptor().getProxies().stream()
+        return descriptorCache.get().descriptor.getProxies().stream()
                 .filter(proxy -> (proxy.isPlatformDefault() || proxy.getServicesList().contains(serviceKey)))
                 .findFirst()
                 .orElse(null);

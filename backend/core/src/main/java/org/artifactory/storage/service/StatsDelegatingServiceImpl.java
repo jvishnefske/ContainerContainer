@@ -74,7 +74,7 @@ import static org.artifactory.util.RepoPathUtils.removeDashCache;
 public class StatsDelegatingServiceImpl extends AbstractStatsService implements StatsDelegatingService {
 
     //queue interpretation: destination rr | source rr | content to send
-    private volatile ConcurrentMap<String, Map<String, Collection<StatsEvent>>> delegationQueue = Maps
+    private final ConcurrentMap<String, Map<String, Collection<StatsEvent>>> delegationQueue = Maps
             .newConcurrentMap();
 
     private static final String PATH_SEPARATOR = "/";

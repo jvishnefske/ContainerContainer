@@ -23,6 +23,8 @@ package org.artifactory.storage.jobs.migration.sha256;
 import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import com.google.common.collect.Multimap;
+import com.google.common.util.concurrent.Uninterruptibles;
+import java.util.concurrent.TimeUnit;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.StringUtils;
@@ -97,8 +99,6 @@ import static org.artifactory.repo.system.SystemRepos.TRASH_REPO_KEY;
         description = "SHA256 Migration Job")
 public class Sha256MigrationJob extends MigrationJobBase implements Sha256MigrationJobDelegate {
     private static final Logger log = LoggerFactory.getLogger(Sha256MigrationJobDelegate.class);
-    //this log is written to a separate appender to help keep track of the migration.
-    private static final Logger migrationLog = LoggerFactory.getLogger(Sha256MigrationJob.class);
 
     private static final String JOB_NAME = "SHA256 Migration";
     private static final String V550_SHA2_DB_FINALIZE_CONVERSION = "v550d";
@@ -175,11 +175,11 @@ public class Sha256MigrationJob extends MigrationJobBase implements Sha256Migrat
     @Override
     protected void logProgress() {
         if (totalNodesDone.get() > nodesMissingSha2Count) {
-            migrationLog
+            MigrationLog.LOG
                     .info("SHA256 migration state: {} artifact calculation tasks were submitted (now in retry phase).",
                             totalNodesDone.get());
         } else {
-            migrationLog.info("SHA256 migration state: {}/{} artifacts (approx.) were handled.", totalNodesDone.get(),
+            MigrationLog.LOG.info("SHA256 migration state: {}/{} artifacts (approx.) were handled.", totalNodesDone.get(),
                     nodesMissingSha2Count);
         }
     }
@@ -229,14 +229,14 @@ public class Sha256MigrationJob extends MigrationJobBase implements Sha256Migrat
             //Previous job has already marked completion, no need to check anything.
             if (jobEnabled()) {
                 log.debug("SHA256 values already set by previous run of this job, aborting.");
-                migrationLog.info("SHA256 values already set by previous run of this job, aborting.");
+                MigrationLog.LOG.info("SHA256 values already set by previous run of this job, aborting.");
             }
             return false;
         }
         if (refreshCounters()) {
             if (nodesMissingSha2Count < 1 && binariesMissingSha2Count < 1) {
                 //first check - no need to run
-                migrationLog.info("No missing SHA256 values found in database, skipping SHA256 migration job.");
+                MigrationLog.LOG.info("No missing SHA256 values found in database, skipping SHA256 migration job.");
                 finalizeMigrationIfNeeded();
                 return false;
             } else if (!jobEnabled()) {
@@ -248,7 +248,7 @@ public class Sha256MigrationJob extends MigrationJobBase implements Sha256Migrat
                 return false;
             } else {
                 String msg = "{} artifacts and {} binary entries are missing SHA256 values - starting calculation job.";
-                migrationLog.info(msg, nodesMissingSha2Count, binariesMissingSha2Count);
+                MigrationLog.LOG.info(msg, nodesMissingSha2Count, binariesMissingSha2Count);
                 log.info(msg, nodesMissingSha2Count, binariesMissingSha2Count);
                 return true;
             }
@@ -262,7 +262,7 @@ public class Sha256MigrationJob extends MigrationJobBase implements Sha256Migrat
             nodesMissingSha2Count = nodesDao().getMissingSha2ArtifactCount();
             binariesMissingSha2Count = binaryService().getSha1ForMissingSha2Count();
         } catch (SQLException | BinaryDbException e) {
-            migrationLog
+            MigrationLog.LOG
                     .error("Can't get a count of artifacts and binaries missing sha2 value, migration will not run: ",
                             e);
             return false;
@@ -277,7 +277,7 @@ public class Sha256MigrationJob extends MigrationJobBase implements Sha256Migrat
     private Multimap<String, RepoPath> getMissingSha2Nodes() {
         AqlEagerResult<AqlItem> noSha2 = queryDbForNextBatch();
         List<FileInfo> missingSha2Nodes = mapResultsToFileInfo(noSha2);
-        markLastNodeId(missingSha2Nodes, migrationLog);
+        markLastNodeId(missingSha2Nodes, MigrationLog.LOG);
         //Map sha1 -> nodes: group same sha1 nodes together to minimize db queries later on when trying to figure sha2
         //Filter out files that had unrecoverable errors so that we don't loop on them indefinitely
         return missingSha2Nodes.stream()
@@ -330,12 +330,12 @@ public class Sha256MigrationJob extends MigrationJobBase implements Sha256Migrat
         try {
             binariesMissingSha2Count = binaryService().getSha1ForMissingSha2Count();
         } catch (BinaryDbException e) {
-            migrationLog.warn("Can't refresh the count of binaries that are missing sha2 values, relying on old count("
+            MigrationLog.LOG.warn("Can't refresh the count of binaries that are missing sha2 values, relying on old count("
                     + binariesMissingSha2Count + ")", e);
         }
         //Db queries are offset by the number of fatal errors so we don't keep getting the same results
         if (binariesMissingSha2Count > 0) {
-            migrationLog.info("SHA256 migration job now filling in for missing SHA256 values for binary entries. " +
+            MigrationLog.LOG.info("SHA256 migration job now filling in for missing SHA256 values for binary entries. " +
                     "Found {} such entries", binariesMissingSha2Count);
         }
     }
@@ -344,19 +344,17 @@ public class Sha256MigrationJob extends MigrationJobBase implements Sha256Migrat
         pauseOrBreakIfNeeded();
         try {
             if (batchCounter >= batchThreshold) {
-                migrationLog.info("SHA256 migration state: {}/{} binary entries were handled.", totalBinariesDone,
+                MigrationLog.LOG.info("SHA256 migration state: {}/{} binary entries were handled.", totalBinariesDone,
                         binariesMissingSha2Count);
-                //sleepy time
-                Thread.sleep(sleepInterval);
+                //sleepy time; waits out an interrupt too, and keeps it for the caller
+                Uninterruptibles.sleepUninterruptibly(sleepInterval, TimeUnit.MILLISECONDS);
                 batchCounter = 0;
             }
             batchCounter++;
             getOrCalculateSha2(sha1);
             totalBinariesDone++;
-        } catch (InterruptedException e) {
-            migrationLog.warn("Binary entries loop interrupted during batch threshold sleep.");
         } catch (Sha256CalculationFatalException e) {
-            migrationLog.error("Error retrieving and updating SHA256 value for SHA1 '" + sha1 + "': ", e);
+            MigrationLog.LOG.error("Error retrieving and updating SHA256 value for SHA1 '" + sha1 + "': ", e);
             fatalSha1Errors.put(sha1, e.getMessage());
         }
         return batchCounter;
@@ -370,14 +368,14 @@ public class Sha256MigrationJob extends MigrationJobBase implements Sha256Migrat
             sha1ForMissingSha2 =
                     binaryService().getSha1ForMissingSha2(queryLimit, fatalSha1Errors.size());
         } catch (BinaryDbException e) {
-            migrationLog.error("Failed to retrieve SHA1 entries with missing SHA256 values:", e);
+            MigrationLog.LOG.error("Failed to retrieve SHA1 entries with missing SHA256 values:", e);
         }
         return sha1ForMissingSha2;
     }
 
     @Override
     protected void retry() {
-        migrationLog
+        MigrationLog.LOG
                 .warn("SHA256 migration job determined it's done going over all db rows but has also detected there" +
                         " are still rows with null values in the binaries table - it will attempt a second pass over " +
                         "these values.");
@@ -399,7 +397,7 @@ public class Sha256MigrationJob extends MigrationJobBase implements Sha256Migrat
      */
     @Override
     protected void markCompletion() {
-        migrationLog.info("SHA256 migration job done, adding NOT NULL constraint to SHA256 column.");
+        MigrationLog.LOG.info("SHA256 migration job done, adding NOT NULL constraint to SHA256 column.");
         if (finalizeMigrationIfNeeded()) {
             triggerConfigReload();
             String finalizeMsg =
@@ -407,14 +405,14 @@ public class Sha256MigrationJob extends MigrationJobBase implements Sha256Migrat
                             "were submitted" +
                             ((totalNodesDone.get() > nodesMissingSha2Count ||
                                     totalBinariesDone > binariesMissingSha2Count) ? " (including retries)" : ".");
-            migrationLog.info(finalizeMsg, totalNodesDone.get(), totalBinariesDone);
+            MigrationLog.LOG.info(finalizeMsg, totalNodesDone.get(), totalBinariesDone);
             log.info(finalizeMsg, totalNodesDone.get(), totalBinariesDone);
         } else {
             String err =
                     "Failed to finalize the SHA256 migration process, re-running this job (by restarting this node) " +
                             "may be required.";
             log.error(err);
-            migrationLog.error(err);
+            MigrationLog.LOG.error(err);
         }
     }
 
@@ -442,7 +440,7 @@ public class Sha256MigrationJob extends MigrationJobBase implements Sha256Migrat
                             "restarting this node)," +
                             " if a second run fails please contact JFrog support with the migration log.";
             log.error(unspecified);
-            migrationLog.error(unspecified);
+            MigrationLog.LOG.error(unspecified);
             return;
         }
         //sizes here are an estimate only, meant more to make the user feel good with tasty numbers rather then
@@ -458,7 +456,7 @@ public class Sha256MigrationJob extends MigrationJobBase implements Sha256Migrat
                         "versions.\n";
         log.error(errMsg, fatalNodeErrorsCount + fatalSha1ErrorsCount,
                 nodesMissingSha2Count + binariesMissingSha2Count);
-        migrationLog.error(errMsg, fatalNodeErrorsCount + fatalSha1ErrorsCount,
+        MigrationLog.LOG.error(errMsg, fatalNodeErrorsCount + fatalSha1ErrorsCount,
                 nodesMissingSha2Count + binariesMissingSha2Count);
         StringBuilder listBuilder = new StringBuilder();
         if (fatalNodeErrorsCount > 0) {
@@ -479,14 +477,14 @@ public class Sha256MigrationJob extends MigrationJobBase implements Sha256Migrat
                     "sha2_migration_badFiles-" + System.currentTimeMillis() + ".list");
             FileUtils.write(dumpFile, list, UTF_8);
             log.error("The failed paths list has been written to {} for convenience.", dumpFile.getAbsolutePath());
-            migrationLog
+            MigrationLog.LOG
                     .error("The failed paths list has been written to {} for convenience.", dumpFile.getAbsolutePath());
         } catch (IOException e) {
             String err = String.format("Failed to write failed paths list to etc folder: %s", e.getMessage());
             log.warn(err);
-            migrationLog.warn(err, e);
+            MigrationLog.LOG.warn(err, e);
         }
-        migrationLog.error("Failures: {}", list);
+        MigrationLog.LOG.error("Failures: {}", list);
     }
 
     /**
@@ -497,7 +495,7 @@ public class Sha256MigrationJob extends MigrationJobBase implements Sha256Migrat
         boolean ok;
         try {
             if (dbService().verifySha256State()) {
-                migrationLog
+                MigrationLog.LOG
                         .info("Skipping SHA256 migration finalization ('v550d' db conversion) - database is already " +
                                 "in correct state.");
                 ok = true;
@@ -508,7 +506,7 @@ public class Sha256MigrationJob extends MigrationJobBase implements Sha256Migrat
         } catch (Exception e) {
             String err = String.format("Failed to finalize SHA256 migration: %s", e.getMessage());
             log.error(err);
-            migrationLog.error(err, e);
+            MigrationLog.LOG.error(err, e);
             ok = false;
         }
         return ok;
@@ -538,7 +536,7 @@ public class Sha256MigrationJob extends MigrationJobBase implements Sha256Migrat
 
     @Override
     public Logger log() {
-        return migrationLog;
+        return MigrationLog.LOG;
     }
 
     /**
@@ -551,9 +549,9 @@ public class Sha256MigrationJob extends MigrationJobBase implements Sha256Migrat
         String sha2 = getSha2FromDb(sha1);
         if (StringUtils.isNotBlank(sha2)) {
             //gotcha!
-            migrationLog.info("SHA256 value '{}' for sha1 '{}' found from binary entries.", sha2, sha1);
+            MigrationLog.LOG.info("SHA256 value '{}' for sha1 '{}' found from binary entries.", sha2, sha1);
         } else {
-            migrationLog.info("No SHA256 value found in db for sha1 '{}' - running calculation from stream", sha1);
+            MigrationLog.LOG.info("No SHA256 value found in db for sha1 '{}' - running calculation from stream", sha1);
             sha2 = calculateSha2AndUpdateDb(sha1);
         }
         return sha2;
@@ -579,12 +577,12 @@ public class Sha256MigrationJob extends MigrationJobBase implements Sha256Migrat
             binary = binaryService().findBinary(ChecksumType.sha1, sha1);
         } catch (Exception e) {
             String msg = String.format(ERR_BINARY_NOT_FOUND, sha1, "binary entries") + ": " + e.getMessage();
-            migrationLog.error(msg, e);
+            MigrationLog.LOG.error(msg, e);
             throw new Sha256CalculationFatalException(msg, e);
         }
         if (binary == null) {
             String msg = String.format(ERR_BINARY_NOT_FOUND, sha1, "binary entries");
-            migrationLog.warn(msg);
+            MigrationLog.LOG.warn(msg);
             throw new Sha256CalculationFatalException(msg);
         } else {
             return binary.getSha2();
@@ -599,13 +597,13 @@ public class Sha256MigrationJob extends MigrationJobBase implements Sha256Migrat
         String sha2;
         sha2 = calculateSha2For(sha1);
         if (StringUtils.isNotBlank(sha2)) {
-            migrationLog.info("Inserting sha256 value '{}' for sha1 value '{}' into binaries table", sha2, sha1);
+            MigrationLog.LOG.info("Inserting sha256 value '{}' for sha1 value '{}' into binaries table", sha2, sha1);
             try {
                 if (!binaryService().updateSha2ForSha1(sha1, sha2)) {
-                    migrationLog.warn("No binary entries were updated for sha1 '{}' and new sha256 '{}'", sha1, sha2);
+                    MigrationLog.LOG.warn("No binary entries were updated for sha1 '{}' and new sha256 '{}'", sha1, sha2);
                 }
             } catch (SQLException e) {
-                migrationLog
+                MigrationLog.LOG
                         .error("Failed to update database with new sha256 '" + sha2 + "' for sha1 '" + sha1 + "': ", e);
                 sha2 = null;
             }
@@ -625,29 +623,39 @@ public class Sha256MigrationJob extends MigrationJobBase implements Sha256Migrat
         //calculation
         element.addHeader(BinaryElementHeaders.SKIP_CACHE, "true");
         Checksum sha2 = new Checksum(ChecksumType.sha256.alg(), ChecksumType.sha256.length());
-        migrationLog.info("Retrieving binary for sha1 '{}' from binary store", sha1);
+        MigrationLog.LOG.info("Retrieving binary for sha1 '{}' from binary store", sha1);
         String sha2Value;
         try (InputStream in = binaryService().getBinary(element); ChecksumInputStream calcStream =
                 new ChecksumInputStream(in, sha2)) {
-            migrationLog.info("Calculating sha256 for sha1 '{}'", sha1);
+            MigrationLog.LOG.info("Calculating sha256 for sha1 '{}'", sha1);
             //waste the stream to have it calculate the checksum
             IOUtils.copy(calcStream, OutputStream.nullOutputStream());
             calcStream.close();
             sha2Value = sha2.getChecksum();
         } catch (BinaryNotFoundException bnf) {
             String msg = String.format(ERR_BINARY_NOT_FOUND, sha1, "filestore") + ": " + bnf.getMessage();
-            migrationLog.error(msg, bnf);
+            MigrationLog.LOG.error(msg, bnf);
             throw new Sha256CalculationFatalException(msg, bnf);
         } catch (Exception e) {
             String msg = "Can't retrieve binary matching SHA1 '" + sha1 + "' from the binarystore: ";
-            migrationLog.error(msg, e);
+            MigrationLog.LOG.error(msg, e);
             throw new Sha256CalculationFatalException(msg + e.getMessage(), e);
         }
-        migrationLog.info("sha256 value '{}' calculated from stream for sha1 '{}'", sha2Value, sha1);
+        MigrationLog.LOG.info("sha256 value '{}' calculated from stream for sha1 '{}'", sha2Value, sha1);
         return sha2Value;
     }
 
     private ArtifactoryBinaryService binaryService() {
         return ContextHelper.get().beanForType(ArtifactoryBinaryService.class);
+    }
+
+    /**
+     * Written to a separate appender to help keep track of the migration.
+     */
+    private static final class MigrationLog {
+        private static final Logger LOG = LoggerFactory.getLogger(Sha256MigrationJob.class);
+
+        private MigrationLog() {
+        }
     }
 }

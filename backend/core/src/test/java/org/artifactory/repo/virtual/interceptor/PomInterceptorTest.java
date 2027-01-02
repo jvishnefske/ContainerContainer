@@ -38,6 +38,7 @@ import org.artifactory.repo.service.InternalRepositoryService;
 import org.artifactory.repo.virtual.VirtualRepo;
 import org.artifactory.request.NullRequestContext;
 import org.artifactory.request.RemoteRequestException;
+import org.artifactory.resource.BlockedRepoResource;
 import org.artifactory.resource.FileResource;
 import org.artifactory.resource.MetadataResource;
 import org.artifactory.resource.UnfoundRepoResource;
@@ -55,6 +56,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.testng.Assert.assertNotSame;
 import static org.testng.Assert.assertSame;
@@ -80,6 +82,22 @@ public class PomInterceptorTest extends ArtifactoryHomeBoundTest {
         RepoResource returnedResource = new PomInterceptor(null).onBeforeReturn(virtualRepo,
                 new NullRequestContext(nonPomRepoPath), original);
         assertSame(returnedResource, original);
+    }
+
+    public void blockedPomReturnedAsIs() {
+        InternalRepositoryService repoService = mock(InternalRepositoryService.class);
+        VirtualRepoConfig virtualRepoConfig = VirtualRepoConfig.create("repoKey", RepoType.Maven);
+        virtualRepoConfig.getPackageTypeConfig()
+                .put(POM_REPOSITORY_REFERENCES_CLEANUP_POLICY.getKey(),
+                        PomCleanupPolicy.discard_any_reference.name());
+        VirtualRepo virtualRepo = mock(VirtualRepo.class);
+        when(virtualRepo.getRepoConfig()).thenReturn(virtualRepoConfig);
+        RepoPathImpl pomPath = new RepoPathImpl("repo", "blocked.pom");
+        RepoResource blocked = new BlockedRepoResource(pomPath, "blocked", BlockedRepoResource.BlockedType.CURATION);
+        RepoResource returnedResource = new PomInterceptor(repoService)
+                .onBeforeReturn(virtualRepo, new NullRequestContext(pomPath), blocked);
+        assertSame(returnedResource, blocked);
+        verifyNoInteractions(repoService);
     }
 
     public void pomNotFoundError() throws RepoRejectException, IOException {

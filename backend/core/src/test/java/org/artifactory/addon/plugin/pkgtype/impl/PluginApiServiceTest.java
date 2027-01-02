@@ -142,7 +142,8 @@ class PluginApiServiceTest {
     void callerFacts() {
         when(securityService.isAdmin()).thenReturn(true);
         assertEquals(new PluginApiService.CallerFacts("alice", true, false), service.caller());
-        when(securityService.currentUsername()).thenReturn(null);
+        when(securityService.currentUsername()).thenReturn("anonymous");
+        when(securityService.isAnonymous()).thenReturn(true);
         assertEquals(new PluginApiService.CallerFacts("anonymous", true, true), service.caller());
     }
 }

@@ -119,6 +119,14 @@ public class PackageArtifactMapperTest {
     }
 
     @Test
+    public void resourceWithoutInfoCannotBeMapped() {
+        RepoResource resource = mock(RepoResource.class);
+        when(resource.getRepoPath()).thenReturn(RepoPathFactory.create("repo", "a/b.tgz"));
+        Assertions.assertThrows(IllegalArgumentException.class,
+                () -> PackageArtifactMapper.artifact(resource, PackageType.CRAN));
+    }
+
+    @Test
     public void testFile() {
 
         PackageArtifact artifact = PackageArtifactMapper.artifact(file(), PackageType.CRAN);

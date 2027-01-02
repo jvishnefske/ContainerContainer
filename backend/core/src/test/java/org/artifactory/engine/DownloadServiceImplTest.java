@@ -529,6 +529,13 @@ public class DownloadServiceImplTest extends ArtifactoryHomeBoundJUnitTest {
     }
 
     @Test
+    void responseLengthOfAResourceWithoutInfoIsItsSize() {
+        BlockedRepoResource blocked = new BlockedRepoResource(RepoPathFactory.create("repo", "a/b.jar"), "blocked",
+                BlockedRepoResource.BlockedType.XRAY);
+        assertEquals(0L, downloadService.getResponseLength(mock(Request.class), blocked, true));
+    }
+
+    @Test
     void testGetDownloadRequestContext() {
         String debPackage = "cuda-toolkit-config-common_12.1.55-1_all.deb";
         String relativePath = "./" + debPackage;

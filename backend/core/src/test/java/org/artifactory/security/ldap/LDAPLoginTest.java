@@ -87,6 +87,18 @@ public class LDAPLoginTest extends ArtifactoryHomeBoundTest {
         authenticator.authenticate(authentication);
     }
 
+    @Test
+    public void searchSettingsWithoutGroupAddonUseTheDefaultGroupAddon() {
+        LdapSetting ldapSetting = createValidSearchSettings();
+        ArtifactoryHome artifactoryHome = mock(ArtifactoryHome.class);
+        when(artifactoryHome.getArtifactoryProperties()).thenReturn(new ArtifactorySystemProperties());
+        LdapContextSource securityContext =
+                ArtifactoryLdapAuthenticator.createSecurityContext(ldapSetting, artifactoryHome);
+        ArtifactoryBindAuthenticator authenticator = new ArtifactoryBindAuthenticator(
+                securityContext, ldapSetting, false);
+        assertThat((List<?>) ReflectionTestUtils.getField(authenticator, "userSearches")).hasSize(1);
+    }
+
     @Test(description = "RTFACT-14132, falky on jenkins", enabled = false)
     public void testLdapLoginAsAdminWithListContentsPermission() {
         //create authenticator with search filter in ldap settings and mock context

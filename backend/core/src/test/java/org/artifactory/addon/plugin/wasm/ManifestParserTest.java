@@ -22,6 +22,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** W1: the manifest schema, its defaults and hard bounds. */
@@ -66,6 +67,18 @@ class ManifestParserTest {
         assertEquals(JsonText.NULL, manifest.config());
         assertEquals(Set.of(), manifest.httpHosts());
         assertEquals(new WasmManifest.AllowedHost("example.com", 443), ManifestParser.host("example.com"));
+    }
+
+    @Test
+    void hostEntriesTakeLabelsAndAnOptionalPort() {
+        assertEquals(new WasmManifest.AllowedHost("api.example.com", 8443), ManifestParser.host("api.example.com:8443"));
+        assertEquals(new WasmManifest.AllowedHost("10.0.0.1", 443), ManifestParser.host("10.0.0.1"));
+        assertEquals(new WasmManifest.AllowedHost("a-b.c", 1), ManifestParser.host("a-b.c:1"));
+        for (String bad : List.of("", "Example.com", "a..b", "a.", "-a.com", "a-.com", "a.com:", "a.com:x",
+                "a.com:123456", "a.com:0", "a.com:65536", "a:1:2", "a.com/path", "a".repeat(64) + ".com",
+                "a.".repeat(130) + "com")) {
+            assertThrows(RuntimeException.class, () -> ManifestParser.host(bad), bad);
+        }
     }
 
     @Test

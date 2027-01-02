@@ -137,6 +137,9 @@ public class PersistentQueueCursorServiceImpl implements PersistentQueueCursorSe
         } else {
             //event id was provided
             NodeEventCursor cursor = nodeEventCursorService.cursorForOperator(cursorName);
+            if (cursor == null) {
+                throw new IllegalStateException("Cannot reset the marker of missing cursor " + cursorName);
+            }
             if (cursor.getEventMarker() < eventId) {
                 log.trace("event id is not -1, reset the {} to {}", cursorName, eventId);
                 updateCursor(cursorName, eventId);

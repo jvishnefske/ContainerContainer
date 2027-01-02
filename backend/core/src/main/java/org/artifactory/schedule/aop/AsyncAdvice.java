@@ -292,6 +292,9 @@ public class AsyncAdvice implements MethodInterceptor {
                         return null;
                     }
                 } catch (Throwable throwable) {
+                    if (throwable instanceof InterruptedException) {
+                        Thread.currentThread().interrupt();
+                    }
                     Throwable original = invocation.getThrowable();
                     original.initCause(throwable);
                     if (log.isDebugEnabled()) {

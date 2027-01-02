@@ -19,6 +19,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -133,6 +134,20 @@ public final class HostEffects implements StepLoop.Performer {
 
     /** A response body read up to the cap. */
     record Capped(byte[] bytes, boolean overflowed) {
+        @Override
+        public boolean equals(Object o) {
+            return o instanceof Capped that && overflowed == that.overflowed && Arrays.equals(bytes, that.bytes);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * Boolean.hashCode(overflowed) + Arrays.hashCode(bytes);
+        }
+
+        @Override
+        public String toString() {
+            return "Capped[bytes=" + bytes.length + ", overflowed=" + overflowed + "]";
+        }
     }
 
     /** Collects at most {@code cap} body bytes and cancels the exchange once more arrive. */

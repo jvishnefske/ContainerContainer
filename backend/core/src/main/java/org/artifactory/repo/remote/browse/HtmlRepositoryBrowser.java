@@ -21,6 +21,7 @@ package org.artifactory.repo.remote.browse;
 
 import com.google.common.collect.Lists;
 import org.apache.commons.lang3.StringEscapeUtils;
+import org.apache.commons.lang3.StringUtils;
 import org.artifactory.util.HttpUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,9 +42,11 @@ import static org.artifactory.util.HttpUtils.escapePlusSymbol;
 public class HtmlRepositoryBrowser extends RemoteRepositoryBrowser {
     private static final Logger log = LoggerFactory.getLogger(HtmlRepositoryBrowser.class);
 
-    private static final Pattern PATTERN = Pattern.compile(
-            "<a[^>]*href=[\"|']([^\"']*)[\"|'][^>]*>(?:<[^>]+>)*?([^<>]+?)(?:<[^>]+>)*?</a>",
+    /** The opening tag of a link, with its target in group 1. */
+    private static final Pattern ANCHOR_START = Pattern.compile("<a[^>]*href=[\"|']([^\"']*)[\"|'][^>]*>",
             Pattern.CASE_INSENSITIVE);
+    private static final String ANCHOR_END = "</a>";
+    private static final Pattern TAG = Pattern.compile("<[^>]*>");
 
     public HtmlRepositoryBrowser(HttpExecutor client) {
         super(client);
@@ -57,14 +60,18 @@ public class HtmlRepositoryBrowser extends RemoteRepositoryBrowser {
 
     List<RemoteItem> parseHtml(String htmlText, String url) throws MalformedURLException {
         List<RemoteItem> items = Lists.newArrayList();
-        Matcher matcher = PATTERN.matcher(htmlText);
+        Matcher matcher = ANCHOR_START.matcher(htmlText);
         URL baseUrl = new URL(escapePlusSymbol(url));
-        while (matcher.find()) {
-            String href = matcher.group(1);   // the link target
-            String text = matcher.group(2);   // the displayed text
-            if (href == null || text == null) {
-                continue;  // groups not found (shouldn't happen, really)
+        int searchFrom = 0;
+        while (searchFrom < htmlText.length() && matcher.find(searchFrom)) {
+            int anchorEnd = StringUtils.indexOfIgnoreCase(htmlText, ANCHOR_END, matcher.end());
+            if (anchorEnd < 0) {
+                break;  // an unclosed link ends the listing
             }
+            searchFrom = anchorEnd + ANCHOR_END.length();
+            String href = matcher.group(1);   // the link target
+            // the displayed text, without the markup around it (e.g. <b>name</b>)
+            String text = TAG.matcher(htmlText.substring(matcher.end(), anchorEnd)).replaceAll("");
 
             href = resolveHref(href, baseUrl);
             if (href == null || !hrefMatchesText(href, text.trim())) {

@@ -380,8 +380,9 @@ public class CallHomeService {
             try {
                 URL url = new URL(aolAccountURL);
                 String host = url.getHost();
-                if (!LOCALHOST.equalsIgnoreCase(host)) {
-                    return host.split("\\.")[0];
+                String[] labels = host.split("\\.");
+                if (!LOCALHOST.equalsIgnoreCase(host) && labels.length > 0) {
+                    return labels[0];
                 }
             } catch (Exception e) {
                 String msg = String.format("Caught exception while trying to parse aol Account URL: %s", aolAccountURL);

@@ -536,6 +536,9 @@ public class SecurityServiceImpl implements InternalSecurityService {
         try {
             future.get();
         } catch (Exception e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
             throw new RuntimeException("Could not import external security config.", e);
         }
     }
@@ -758,7 +761,8 @@ public class SecurityServiceImpl implements InternalSecurityService {
     @Nullable
     @Override
     public String getAuthenticatedRealm() {
-        return currentUser() != null ? currentUser().getRealm() : null;
+        UserInfo user = currentUser();
+        return user != null ? user.getRealm() : null;
     }
 
     @Override
@@ -2566,7 +2570,8 @@ public class SecurityServiceImpl implements InternalSecurityService {
         if (!isAuthenticated(authentication)) {
             return false;
         }
-        return projectsService.isProjectAdmin(projectKey, getSimpleUser(authentication))
+        SimpleUser user = getSimpleUser(authentication);
+        return (user != null && projectsService.isProjectAdmin(projectKey, user))
                 || isProjectAdminByToken(authentication, projectKey);
     }
 
@@ -2579,7 +2584,8 @@ public class SecurityServiceImpl implements InternalSecurityService {
         if (!isAuthenticated(authentication)) {
             return false;
         }
-        return projectsService.isResourceManager(getSimpleUser(authentication));
+        SimpleUser user = getSimpleUser(authentication);
+        return user != null && projectsService.isResourceManager(user);
     }
 
     @Override
@@ -2592,7 +2598,8 @@ public class SecurityServiceImpl implements InternalSecurityService {
             return false;
         }
         String projectKey = projectsService.getProjectKeyOfRepository(repoPath.getRepoKey());
-        return projectsService.isProjectAdmin(projectKey, getSimpleUser(authentication))
+        SimpleUser user = getSimpleUser(authentication);
+        return (user != null && projectsService.isProjectAdmin(projectKey, user))
                 || isProjectAdminByToken(authentication, projectKey);
     }
 

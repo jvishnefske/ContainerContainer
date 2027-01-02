@@ -193,8 +193,14 @@ public class MavenIndexManager {
 
     @VisibleForTesting
     protected void createRepoIndex(File tempIndex, File tempProperties) throws FileNotFoundException {
-        repoIndex =
-                new RepoIndex(new TempFileStreamHandle(tempIndex), new TempFileStreamHandle(tempProperties));
+        TempFileStreamHandle indexHandle = new TempFileStreamHandle(tempIndex);
+        try {
+            repoIndex = new RepoIndex(indexHandle, new TempFileStreamHandle(tempProperties));
+        } catch (FileNotFoundException | RuntimeException e) {
+            // don't leak the index stream when the properties file cannot be opened
+            indexHandle.close();
+            throw e;
+        }
     }
 
     @VisibleForTesting

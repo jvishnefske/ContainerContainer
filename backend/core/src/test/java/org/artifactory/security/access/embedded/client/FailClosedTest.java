@@ -92,7 +92,7 @@ class FailClosedTest {
         CertClient b = FailClosed.of(CertClient.class, "cert");
         assertEquals("EmbeddedAccess[cert]", a.toString());
         assertEquals(System.identityHashCode(a), a.hashCode());
-        assertEquals(a, a);
+        assertTrue(List.of(a).contains(a), "a proxy equals itself");
         assertNotEquals(a, b);
         assertFalse(a.equals(null));
     }

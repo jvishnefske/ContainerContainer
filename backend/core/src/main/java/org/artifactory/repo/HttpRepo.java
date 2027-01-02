@@ -179,6 +179,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -229,7 +230,7 @@ public class HttpRepo extends RemoteRepoBase<HttpRepoDescriptor, RemoteRepoConfi
     private static final String LOCAL_PREFIX = LOCAL_REPO_RESPONSE_INDICATOR + ":";
 
     @Nullable
-    private volatile CloseableHttpClient client;
+    private final AtomicReference<CloseableHttpClient> client = new AtomicReference<>();
     private RemoteRepositoryBrowser remoteBrowser;
     private LayoutsCoreAddon layoutsCoreAddon;
     private AddonsManager addonsManager;
@@ -286,8 +287,8 @@ public class HttpRepo extends RemoteRepoBase<HttpRepoDescriptor, RemoteRepoConfi
 
     @Override
     public void close() {
-        if (client instanceof CloseableHttpClientDecorator) {
-            ((CloseableHttpClientDecorator) client).onClose();
+        if (client.get() instanceof CloseableHttpClientDecorator decorator) {
+            decorator.onClose();
         }
     }
 
@@ -324,8 +325,9 @@ public class HttpRepo extends RemoteRepoBase<HttpRepoDescriptor, RemoteRepoConfi
     public void destroy() {
         cleanupResources();
         super.destroy();
-        if (client != null) {
-            IOUtils.closeQuietly(client, null);
+        CloseableHttpClient currentClient = client.get();
+        if (currentClient != null) {
+            IOUtils.closeQuietly(currentClient, null);
         }
     }
 
@@ -1798,16 +1800,19 @@ public class HttpRepo extends RemoteRepoBase<HttpRepoDescriptor, RemoteRepoConfi
         if (isConfiguredOffline()) {
             throw new IllegalStateException("Repo " + this.getKey() + " is offline. Cannot use the HTTP client.");
         }
-        if (client == null) {
+        CloseableHttpClient currentClient = client.get();
+        if (currentClient == null) {
             synchronized (this) {
-                if (client == null) {
+                currentClient = client.get();
+                if (currentClient == null) {
                     boolean enableTokenAuthentication = isEnableTokenAuthentication();
-                    this.client = createHttpClient(ConstantValues.httpClientMaxTotalConnections.getInt(),
+                    currentClient = createHttpClient(ConstantValues.httpClientMaxTotalConnections.getInt(),
                             enableTokenAuthentication, isNeedToNormalize(getRepoConfig()), null);
+                    client.set(currentClient);
                 }
             }
         }
-        return client;
+        return currentClient;
     }
 
     private String urlEncode(String s) {

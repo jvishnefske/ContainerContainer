@@ -174,6 +174,7 @@ public class FolderPruningServiceImpl implements InternalFolderPruningService {
                 foldersToPruneSet.remove(queuedFolderRepoPath);
             }
         } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             log.error("Got interrupted waiting for quiet period", e);
         } finally {
             pruneSemaphore.release();

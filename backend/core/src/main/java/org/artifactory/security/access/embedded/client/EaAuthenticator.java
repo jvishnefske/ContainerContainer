@@ -32,6 +32,7 @@ import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
@@ -131,7 +132,7 @@ final class EaAuthenticator {
         TokenVerifyResult result = tokens.verify(token);
         if (!result.isSuccessful() || result.getAccessToken() == null) {
             throw EaErrors.http(EaErrors.UNAUTHORIZED, MessageModelCode.CODE_TOKEN_VERIFICATION_FAILED,
-                    result.getReason() == null ? "invalid" : result.getReason());
+                    Objects.requireNonNullElse(result.getReason(), "invalid"));
         }
         JwtAccessToken jwt = result.getAccessToken();
         Set<String> scopes = new LinkedHashSet<>(jwt.getScope());
@@ -226,7 +227,8 @@ final class EaAuthenticator {
 
         @Override
         public String getReason() {
-            return null;
+            // a successful login has no failure reason
+            return "";
         }
 
         @Override

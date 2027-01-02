@@ -43,6 +43,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
@@ -184,7 +185,8 @@ public class MetadataEntityFacade {
     }
 
     public MetadataVersionRepo createPathDeletedEntity(RepoPath repoPath) {
-        String path = repoPath.getPath();
+        // a repository root may carry no path at all; it is sent as the empty path
+        String path = Objects.toString(repoPath.getPath(), "");
 
         // if repoPath is a directory, we want to send it with a trailing '/' to metadata
         // if repoPath is only the repoKey, we want to make sure not to send a trailing '/' to metadata

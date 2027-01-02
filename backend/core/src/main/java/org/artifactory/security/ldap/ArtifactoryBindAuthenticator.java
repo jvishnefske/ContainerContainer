@@ -97,6 +97,10 @@ public class ArtifactoryBindAuthenticator extends BindAuthenticator {
         }
 
         if (hasSearch) {
+            if (groupAddon == null) {
+                // built without a group addon: use the one of the running context
+                groupAddon = getLdapGroupAddon();
+            }
             this.userSearches = groupAddon.getLdapUserSearches(contextSource, ldapSetting, aol);
         }
     }

@@ -259,7 +259,7 @@ public class ArtifactoryAccessClientConfigStore implements AccessClientConfigSto
         );
 
         if (optionalLong.isPresent()) {
-            return OptionalInt.of(Long.valueOf(optionalLong.getAsLong()).intValue());
+            return OptionalInt.of((int) optionalLong.getAsLong());
         }
 
         return OptionalInt.empty();

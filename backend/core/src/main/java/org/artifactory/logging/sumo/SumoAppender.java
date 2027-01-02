@@ -191,6 +191,7 @@ public class SumoAppender extends UnsynchronizedAppenderBase<ILoggingEvent> {
         try {
             worker.join(1000);
         } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             addError("Failed to join worker thread", e);
         }
     }
@@ -303,6 +304,7 @@ public class SumoAppender extends UnsynchronizedAppenderBase<ILoggingEvent> {
                 try {
                     handleLoggingEvent(queue.take(batchQuietPeriod, TimeUnit.MILLISECONDS));
                 } catch (InterruptedException ie) {
+                    Thread.currentThread().interrupt();
                     break;
                 }
             }

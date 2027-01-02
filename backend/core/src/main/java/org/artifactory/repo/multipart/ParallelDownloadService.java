@@ -18,6 +18,7 @@ import org.artifactory.request.HeadersMultiMap;
 import org.artifactory.request.NullRequestContext;
 import org.artifactory.request.RequestContext;
 import org.artifactory.request.RequestThreadLocal;
+import org.artifactory.resource.RepoResourceInfo;
 import org.artifactory.service.SmartRepoService;
 import com.jfrog.storage.sonic.DownloadResult;
 import com.jfrog.storage.sonic.ParallelDownloadConfig;
@@ -255,7 +256,12 @@ public class ParallelDownloadService {
             requestContext.setAttribute("fileSize", String.valueOf(fileSize));
 
             if (isSmartRepo) {
-                String expectedSha1 = info.getInfo().getSha1();
+                RepoResourceInfo resourceInfo = info.getInfo();
+                if (resourceInfo == null) {
+                    log.debug("No resource info for parallel download of {}", info.getRepoPath());
+                    return -1;
+                }
+                String expectedSha1 = resourceInfo.getSha1();
                 if (StringUtils.isNotBlank(expectedSha1)) {
                     requestContext.setAttribute(RCD_EXPECTED_SHA1, expectedSha1);
                 }

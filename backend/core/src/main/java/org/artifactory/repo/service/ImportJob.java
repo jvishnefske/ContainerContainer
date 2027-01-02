@@ -175,6 +175,9 @@ public class ImportJob extends QuartzCommand {
             log.info("Refresh storage summary cache async");
             storageService.calculateStorageSummaryAsync(); // Import should succeed even if this fails
         } catch (Exception e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
             if (statusHolder != null) {
                 statusHolder.error("Error occurred during import: " + e.getMessage(), e, log);
             } else {
@@ -201,6 +204,7 @@ public class ImportJob extends QuartzCommand {
             DbRepoImportHandler importHandler = handlerFuture.get();
             importHandler.finalizeImport();
         } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             log.info("Import was interrupted");
         } catch (ExecutionException e) {
             Throwable cause = e.getCause();

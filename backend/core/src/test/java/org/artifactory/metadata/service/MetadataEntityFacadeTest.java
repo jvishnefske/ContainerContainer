@@ -93,6 +93,16 @@ class MetadataEntityFacadeTest extends ArtifactoryHomeBoundJUnitTest {
     }
 
     @Test
+    void testCreatePathDeletedEntityOfARootWithoutPath() {
+        RepoPath root = mock(RepoPath.class);
+        when(root.getRepoKey()).thenReturn("generic-local");
+        when(root.isFolder()).thenReturn(true);
+        MetadataVersionRepo pathDeletedEntity = metadataEntityFacade.createPathDeletedEntity(root);
+        assertEquals("generic-local", pathDeletedEntity.getName());
+        assertEquals("", pathDeletedEntity.getLeadFilePath());
+    }
+
+    @Test
     void testCreatePathDeletedEntityStripsCacheSuffix() {
         RepoPath repoPath = RepoPathFactory.create("nuget-remote-cache", "a/b/c/pkg.nupkg");
         LocalCacheRepoConfig cacheConfig = mock(LocalCacheRepoConfig.class);

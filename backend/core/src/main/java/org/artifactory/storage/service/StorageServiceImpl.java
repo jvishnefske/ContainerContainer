@@ -286,6 +286,7 @@ public class StorageServiceImpl extends StorageInterceptorAdapter
                 log.debug("Could not acquire lock on key {}, cache was not updated", STORAGE_SUMMARY_KEY);
             }
         } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             log.error("Failed to acquire lock on key {}. {}'", STORAGE_SUMMARY_KEY, e.getMessage(), e);
         } finally {
             if (lockAcquired) {
@@ -717,6 +718,9 @@ public class StorageServiceImpl extends StorageInterceptorAdapter
                             .build(),
                     currentThreadExecutorService).get();
         } catch (InterruptedException | ExecutionException e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
             throw new IllegalStateException("Could not merge and save new StorageUsage [" + e.getMessage() + "]", e);
         }
     }
@@ -1064,6 +1068,9 @@ public class StorageServiceImpl extends StorageInterceptorAdapter
                             .build(),
                     currentThreadExecutorService).get();
         } catch (InterruptedException | ExecutionException e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
             throw new IllegalStateException("Could not merge and save new StorageUsage [" + e.getMessage() + "]", e);
         }
     }

@@ -30,7 +30,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -108,6 +110,20 @@ class ParallelDownloadServiceTest extends ArtifactoryHomeBoundJUnitTest {
 
         verify(retrieveInfo).get();
         verify(requestContext).setAttribute(ParallelDownloadService.RCD_EXPECTED_SHA1, "abc123sha1");
+    }
+
+    @Test
+    void shouldUseParallelDownload_shouldReturnFalse_whenSmartRepoResourceHasNoInfo() {
+        when(requestContext.getAttribute("fileSize")).thenReturn(null);
+        when(smartRepoService.isSmartRepo("remote-repo")).thenReturn(true);
+
+        RepoResource resource = mock(RepoResource.class);
+        when(resource.getSize()).thenReturn(1000L);
+        Supplier<RepoResource> retrieveInfo = () -> resource;
+
+        assertFalse(service.shouldUseParallelDownload(requestContext, "remote-repo", RepoType.Docker,
+                retrieveInfo));
+        verify(requestContext, never()).setAttribute(eq(ParallelDownloadService.RCD_EXPECTED_SHA1), any());
     }
 
     @Test
