@@ -57,12 +57,26 @@ public class DaprSchedulingConfiguration {
                 Duration.ofSeconds(timeoutSeconds));
         DaprAppChannel channel = DaprAppChannel.start(new InetSocketAddress(appAddress, appPort),
                 Executors.newCachedThreadPool(daemon("dapr-app-channel")));
-        CheckpointedWorkflows workflows = new CheckpointedWorkflows(client, store,
-                Executors.newCachedThreadPool(daemon("dapr-workflow")),
-                Executors.newSingleThreadScheduledExecutor(daemon("dapr-workflow-lease")), Clock.systemUTC(),
-                Duration.ofSeconds(leaseSeconds));
-        return new DaprScheduledWorkflows(client, channel, workflows,
-                DaprSchedulingConfiguration::runThroughTaskService);
+        // The returned bean owns (and closes) the channel and the workflows; until it exists they are ours to close,
+        // so a bad setting (for example a lease under a second) doesn't leave the channel's port bound.
+        CheckpointedWorkflows workflows = null;
+        DaprScheduledWorkflows scheduled = null;
+        try {
+            workflows = new CheckpointedWorkflows(client, store,
+                    Executors.newCachedThreadPool(daemon("dapr-workflow")),
+                    Executors.newSingleThreadScheduledExecutor(daemon("dapr-workflow-lease")), Clock.systemUTC(),
+                    Duration.ofSeconds(leaseSeconds));
+            scheduled = new DaprScheduledWorkflows(client, channel, workflows,
+                    DaprSchedulingConfiguration::runThroughTaskService);
+            return scheduled;
+        } finally {
+            if (scheduled == null) {
+                if (workflows != null) {
+                    workflows.close();
+                }
+                channel.close();
+            }
+        }
     }
 
     /**

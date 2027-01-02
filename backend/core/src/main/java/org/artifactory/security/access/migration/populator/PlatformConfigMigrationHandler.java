@@ -14,7 +14,7 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 
-import static org.artifactory.config.AccessConfigKeys.PASSWORD_SETTINGS_ENCRYPTION_POLICY;
+import static org.artifactory.config.AccessConfigKeys.ENCRYPTION_POLICY;
 import static org.artifactory.config.AccessConfigKeys.SECURITY;
 import static org.artifactory.config.AccessConfigKeys.SECURITY_ANON_ACCESS_ENABLED;
 import static org.artifactory.config.AccessConfigKeys.SECURITY_BASIC_AUTH_ENABLED;
@@ -66,9 +66,9 @@ class PlatformConfigMigrationHandler implements PatchYamlAccessConfigMigrationHa
             }
             if (security.containsKey(SECURITY_PASSWORD_SETTINGS)) {
                 Map<Object, Object> passwordSettings = (Map<Object, Object>) security.get(SECURITY_PASSWORD_SETTINGS);
-                if (passwordSettings.containsKey(PASSWORD_SETTINGS_ENCRYPTION_POLICY)) {
+                if (passwordSettings.containsKey(ENCRYPTION_POLICY)) {
                     EncryptionPolicy encryptionPolicy = EncryptionPolicy.valueOf(
-                            passwordSettings.get(PASSWORD_SETTINGS_ENCRYPTION_POLICY).toString().toUpperCase(
+                            passwordSettings.get(ENCRYPTION_POLICY).toString().toUpperCase(
                                     Locale.ROOT));
                     AccessConfigMapUtils.addPasswordEncryptionPolicy(encryptionPolicy, accessMap);
                     movedResources++;

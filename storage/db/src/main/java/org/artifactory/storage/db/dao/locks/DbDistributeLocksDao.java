@@ -25,8 +25,8 @@ import com.google.common.collect.Sets;
 import lombok.NonNull;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.codec.binary.Hex;
 import org.apache.commons.lang3.StringUtils;
+import org.artifactory.checksum.ChecksumType;
 import org.artifactory.storage.db.monitor.DbQueryMonitor;
 import org.artifactory.storage.db.util.ArtifactoryJdbcHelper;
 import org.artifactory.storage.db.util.querybuilder.ArtifactoryQueryWriter;
@@ -40,7 +40,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Repository;
 
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -253,7 +252,6 @@ public class DbDistributeLocksDao {
         return null;
     }
 
-    @SneakyThrows
     private String normalizeKey(String key) {
         if (StringUtils.isBlank(key)) {
             return ".";
@@ -261,11 +259,8 @@ public class DbDistributeLocksDao {
         if (key.length() <= 255) {
             return key;
         }
-        final MessageDigest messageDigest = MessageDigest.getInstance("SHA-1");
-        messageDigest.reset();
-        messageDigest.update(key.getBytes(StandardCharsets.UTF_8));
-        final byte[] resultByte = messageDigest.digest();
-        return new String(Hex.encodeHex(resultByte));
+        // Keys too long for the column are stored as their SHA-1, which every node of the cluster must compute alike
+        return ChecksumType.sha1.hexDigest(key.getBytes(StandardCharsets.UTF_8));
     }
 
     protected Set<LockInfo> selectLocks(String query, Object... params) throws SQLException {

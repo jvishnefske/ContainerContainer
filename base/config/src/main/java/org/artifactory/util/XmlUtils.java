@@ -31,6 +31,7 @@ import org.jdom2.input.SAXBuilder;
 import org.jdom2.input.sax.XMLReaders;
 import org.jdom2.output.Format;
 import org.jdom2.output.XMLOutputter;
+import org.xml.sax.InputSource;
 import org.xml.sax.SAXException;
 import org.xml.sax.XMLReader;
 
@@ -255,6 +256,9 @@ public final class XmlUtils {
         }
         // JDK 24+ defaults disallow-doctype-decl to true (JDK-8284882); set explicitly for both modes
         sb.setFeature(DISALLOW_DOCTYPE_DECL_FEATURE, strict);
+        // A DOCTYPE may still be allowed (lenient mode), but nothing it names is ever fetched: any external DTD or
+        // entity resolves to empty content
+        sb.setEntityResolver((publicId, systemId) -> new InputSource(new StringReader("")));
         return sb;
     }
 }

@@ -41,7 +41,7 @@ public class IdUtilsTest {
         String res = IdUtils.createReplicationKey("abc",
                 "http://example.com/hello/world/goingtobeshortenedandreplacedwithhash");
 
-        assertEquals(res, "abc_http___example_c95e299139f");
+        assertEquals(res, "abc_http___example_c97651ea58a");
     }
 
     @Test

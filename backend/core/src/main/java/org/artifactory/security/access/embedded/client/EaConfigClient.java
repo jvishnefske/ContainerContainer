@@ -33,7 +33,7 @@ import java.util.function.Supplier;
  * <p>
  * {@link #updateConfigurationModel} deep-merges into the document; a {@code null} value deletes the entry. Getters
  * read it with these defaults: anonymous access off, basic authentication on, password encryption
- * {@value #DEFAULT_PASSWORD_ENCRYPTION}, the IA6 password policy on, lock policy {@value #DEFAULT_LOCK_ATTEMPTS}
+ * {@value #DEFAULT_ENCRYPTION_POLICY}, the IA6 password policy on, lock policy {@value #DEFAULT_LOCK_ATTEMPTS}
  * attempts and no password expiry, mTLS off. Enabled realms are the stored list if Artifactory ever set one;
  * otherwise {@code internal}, plus {@code ldap} and {@code crowd} when an enabled LDAP or Crowd setting exists
  * (SAML and OAuth settings are stored but inert, so their realms are never enabled).
@@ -43,7 +43,7 @@ final class EaConfigClient {
     /** The {@code ea_kv} key of the security configuration document. */
     static final String KEY = "access.config";
 
-    static final String DEFAULT_PASSWORD_ENCRYPTION = "supported";
+    static final String DEFAULT_ENCRYPTION_POLICY = "supported";
     static final int DEFAULT_LOCK_ATTEMPTS = 5;
     static final long DEFAULT_MAX_LOGIN_DELAY_MILLIS = 5000L;
     static final long DEFAULT_BASE_LOGIN_DELAY_MILLIS = 500L;
@@ -123,7 +123,7 @@ final class EaConfigClient {
     public PasswordEncryptionPolicyConfig getPasswordEncryptionPolicy() {
         Object value = authentication().get("password-encryption");
         return PasswordEncryptionPolicyConfig.builder()
-                .passwordEncryption(value == null ? DEFAULT_PASSWORD_ENCRYPTION : String.valueOf(value)).build();
+                .passwordEncryption(value == null ? DEFAULT_ENCRYPTION_POLICY : String.valueOf(value)).build();
     }
 
     /**

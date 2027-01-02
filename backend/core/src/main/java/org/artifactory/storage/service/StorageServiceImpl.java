@@ -118,11 +118,11 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -150,7 +150,6 @@ public class StorageServiceImpl extends StorageInterceptorAdapter
     static final String TRASH_CLEANUP_WORKFLOW = "trash-binaries-cleanup-gc";
     private static final List<String> SENSITIVE_PROVIDER_KEYS = Lists.newArrayList("identity", "credential",
             "proxyIdentity", "proxyCredential", "accountName", "accountKey", "kmsCryptoMode");
-    private final Random random = new Random();
     private CentralConfigService centralConfigService;
     private DbService dbService;
     private ArtifactoryBinaryService binaryStore;
@@ -581,9 +580,9 @@ public class StorageServiceImpl extends StorageInterceptorAdapter
         return beans == null ? Optional.empty() : beans.values().stream().findFirst();
     }
 
+    /** Spreads the start of a periodic job over [interval/2, 3*interval/2) so the nodes don't start it together. */
     private long generateRandomDelay(long interval) {
-        return random.longs(interval / 2, interval + interval / 2)
-                .findFirst().orElse(interval);
+        return ThreadLocalRandom.current().nextLong(interval / 2, interval + interval / 2);
     }
 
     private StorageService advisedMe() {

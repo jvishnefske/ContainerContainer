@@ -15,6 +15,7 @@ import org.artifactory.exception.http.ForbiddenException;
 import org.artifactory.security.access.AccessService;
 import org.artifactory.util.AolUtils;
 import org.artifactory.util.KeyValueList;
+import org.artifactory.rest.util.LogValues;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -99,7 +100,7 @@ public class SystemPropertyResource {
         if (!properties.get(0).startsWith(ConstantValues.aolSubscriptionType.getPropertyName())) {
             String message = "Properties request only supported to a specific system property. Found " +
                     properties.get(0) + " that is not supported via this api";
-            log.error(message);
+            log.error("{}", LogValues.oneLine(message));
             throw new BadRequestException(message);
         }
     }

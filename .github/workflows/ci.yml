@@ -154,7 +154,7 @@ jobs:
       - name: Fetch the pinned daprd
         run: |
           mkdir -p "$RUNNER_TEMP/daprd"
-          curl -fsSL -o "$RUNNER_TEMP/daprd.tgz" \
+          curl -fsSL --proto '=https' --tlsv1.2 -o "$RUNNER_TEMP/daprd.tgz" \
             "https://github.com/dapr/dapr/releases/download/v${DAPR_VERSION}/daprd_linux_amd64.tar.gz"
           echo "${DAPRD_SHA256}  $RUNNER_TEMP/daprd.tgz" | sha256sum -c -
           tar -C "$RUNNER_TEMP/daprd" -xzf "$RUNNER_TEMP/daprd.tgz"
@@ -162,7 +162,7 @@ jobs:
       # The jobs API needs the Dapr scheduler service next to daprd (self-hosted: its own process, embedded etcd).
       - name: Fetch the pinned Dapr scheduler
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/scheduler.tgz" \
+          curl -fsSL --proto '=https' --tlsv1.2 -o "$RUNNER_TEMP/scheduler.tgz" \
             "https://github.com/dapr/dapr/releases/download/v${DAPR_VERSION}/scheduler_linux_amd64.tar.gz"
           echo "${SCHEDULER_SHA256}  $RUNNER_TEMP/scheduler.tgz" | sha256sum -c -
           tar -C "$RUNNER_TEMP/daprd" -xzf "$RUNNER_TEMP/scheduler.tgz"

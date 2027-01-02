@@ -20,6 +20,9 @@
 
 package org.artifactory.checksum;
 
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.List;
 
 /**
@@ -44,6 +47,18 @@ public enum ChecksumType {
 
     public String alg() {
         return alg;
+    }
+
+    /**
+     * The lower-case hex digest of {@code data} with this checksum's algorithm. For checksums whose algorithm is fixed
+     * by what they are compared with (stored values, a wire protocol); never for protecting secrets.
+     */
+    public String hexDigest(byte[] data) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance(alg).digest(data));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("The Java platform provides no " + alg, e);
+        }
     }
 
     /**

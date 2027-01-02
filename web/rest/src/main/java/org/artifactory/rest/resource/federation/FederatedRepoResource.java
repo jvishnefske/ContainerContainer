@@ -124,6 +124,7 @@ import static org.artifactory.rest.resource.federation.PermissionScopes.INTERNAL
 import static org.artifactory.rest.resource.federation.PermissionScopes.INTERNAL_SCOPE_TENANT_MOVE_STATUS;
 import static org.artifactory.rest.resource.federation.PermissionScopes.INTERNAL_SCOPE_VALIDATE_MIRROR;
 import static org.artifactory.rest.resource.federation.PermissionScopes.INTERNAL_SEND_BINARY_TASK_REQUEST;
+import static org.artifactory.rest.util.LogValues.oneLine;
 import static org.artifactory.util.HttpUtils.deduplicateDoubleSlashesFromUri;
 import static org.artifactory.util.HttpUtils.getArtifactoryBaseUrl;
 import static org.artifactory.util.bundles.BundleConfigurationUtil.isReleaseBundlesV2RepoKey;
@@ -734,7 +735,7 @@ public class FederatedRepoResource {
             federatedRepoService.queueStop(remoteMemberUrl, remoteMemberKey, sourceKey);
             String message =
                     "Queue for member %s/%s and repo %s stopped".formatted(remoteMemberUrl, remoteMemberKey, sourceKey);
-            log.info(message);
+            log.info("{}", oneLine(message));
             return Response.status(ACCEPTED).entity(message).build();
         } catch (BadRequestException e) {
             String message = "Queue stop for repo %s failed due to: %s".formatted(sourceKey, e.getMessage());
@@ -753,7 +754,7 @@ public class FederatedRepoResource {
             federatedRepoService.deregisterQueue(sourceKey, remoteMemberUrl, remoteMemberKey);
             String message =
                     "Queue for member %s/%s and repo %s removed".formatted(remoteMemberUrl, remoteMemberKey, sourceKey);
-            log.info(message);
+            log.info("{}", oneLine(message));
             return Response.status(ACCEPTED).entity(message).build();
         } catch (BadRequestException e) {
             String message = "Queue de-register for repo %s failed due to: %s".formatted(sourceKey, e.getMessage());
@@ -1082,7 +1083,7 @@ public class FederatedRepoResource {
             federatedRepoService.handleGridTopologyChange(event.getGridTopology(), event.getChangeType(),
                     event.getGridTopologyId());
             log.info("Processed grid topology change for grid topology {} due to {} event from Grid service",
-                    event.getGridTopologyId(), event.getChangeType());
+                    oneLine(event.getGridTopologyId()), event.getChangeType());
 
             return Response.status(SC_OK).entity("Grid topology change processed successfully").build();
         } catch (Exception e) {

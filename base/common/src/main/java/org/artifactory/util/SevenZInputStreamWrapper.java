@@ -30,6 +30,9 @@ import jakarta.annotation.Nonnull;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.FileSystems;
+import java.nio.file.attribute.FileAttribute;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.UUID;
 
 /**
@@ -47,9 +50,21 @@ public class SevenZInputStreamWrapper extends ArchiveInputStream {
         boolean isTempWorkDirExists = ContextHelper.get() != null && ContextHelper.get().getArtifactoryHome() != null;
         file = isTempWorkDirExists ?
                 new File(ContextHelper.get().getArtifactoryHome().getTempWorkDir(), UUID.randomUUID().toString()) :
-                File.createTempFile(UUID.randomUUID().toString(), ".7z");
+                createPrivateTempFile();
         Files.writeToFileAndClose(inputStream, file);
         sevenZFile = new SevenZFile(file);
+    }
+
+    /**
+     * Without an Artifactory home the archive goes to the system temp dir, readable and writable by its owner only
+     * (where the file system has POSIX permissions; elsewhere the platform's temp dir is already per user).
+     */
+    static File createPrivateTempFile() throws IOException {
+        FileAttribute<?>[] ownerOnly = FileSystems.getDefault().supportedFileAttributeViews().contains("posix")
+                ? new FileAttribute<?>[]{
+                        PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))}
+                : new FileAttribute<?>[0];
+        return java.nio.file.Files.createTempFile(UUID.randomUUID().toString(), ".7z", ownerOnly).toFile();
     }
 
     @Override

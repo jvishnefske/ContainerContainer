@@ -22,7 +22,7 @@ package org.artifactory.util;
 
 import com.google.common.hash.Hashing;
 
-import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 
 /**
  * @author Noam Shemesh
@@ -45,7 +45,7 @@ public abstract class IdUtils {
     }
 
     private static String hash(String concat, int hashLength) {
-        return Hashing.md5().hashString(concat, Charset.defaultCharset()).toString().substring(0, hashLength);
+        return Hashing.sha256().hashString(concat, StandardCharsets.UTF_8).toString().substring(0, hashLength);
     }
 
     private static String normalize(String s) {

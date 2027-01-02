@@ -2,6 +2,7 @@ package org.artifactory.security.ldap;
 
 import org.artifactory.addon.AddonsManager;
 import org.artifactory.addon.LdapGroupAddon;
+import org.artifactory.common.ConstantValues;
 import org.artifactory.api.config.CentralConfigService;
 import org.artifactory.api.security.UserGroupService;
 import org.artifactory.api.security.ldap.LdapService;
@@ -19,6 +20,7 @@ import org.artifactory.security.access.AccessService;
 import org.artifactory.test.ArtifactoryHomeBoundTest;
 import org.springframework.ldap.core.NameAwareAttributes;
 import org.springframework.security.authentication.InternalAuthenticationServiceException;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.testng.Assert;
 import org.testng.annotations.DataProvider;
 import org.testng.annotations.Test;
@@ -213,5 +215,25 @@ public class LdapUtilsTest extends ArtifactoryHomeBoundTest {
                 {"TestUser", false},
                 {"uid@a124.org", false},
         };
+    }
+
+    /*
+    A user gone from LDAP and unknown internally too fails like any user gone from LDAP, without telling which.
+     */
+    @Test
+    public void refreshOfAUserUnknownEverywhereFailsTheSameWay() {
+        String userName = "nobody";
+        homeStub.setProperty(ConstantValues.ldapCleanGroupOnFail, "true");
+        AccessService accessService = mock(AccessService.class);
+        when(accessService.getLdapSettings()).thenReturn(null);
+        UserGroupService userGroupService = mock(UserGroupService.class);
+        when(userGroupService.findUser(userName))
+                .thenThrow(new UsernameNotFoundException("User nobody does not exist!"));
+
+        InternalAuthenticationServiceException e = expectThrows(InternalAuthenticationServiceException.class,
+                () -> LdapUtils.refreshUserFromLdap(userName, accessService, mock(LdapService.class),
+                        mock(AddonsManager.class), userGroupService));
+        assertEquals(e.getMessage(),
+                "Can't reauthenticate LDAP for user: 'nobody': user is locked, disabled or does not exist in LDAP");
     }
 }

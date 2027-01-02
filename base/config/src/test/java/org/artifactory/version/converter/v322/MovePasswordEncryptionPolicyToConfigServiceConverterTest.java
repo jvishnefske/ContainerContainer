@@ -16,7 +16,7 @@ import org.mockito.Mockito;
 
 import java.util.Map;
 
-import static org.artifactory.config.AccessConfigKeys.PASSWORD_SETTINGS_ENCRYPTION_POLICY;
+import static org.artifactory.config.AccessConfigKeys.ENCRYPTION_POLICY;
 import static org.artifactory.config.AccessConfigKeys.SECURITY;
 import static org.artifactory.config.AccessConfigKeys.SECURITY_PASSWORD_SETTINGS;
 
@@ -55,7 +55,7 @@ class MovePasswordEncryptionPolicyToConfigServiceConverterTest extends XmlConver
         Assertions.assertNotNull(security);
         Element passwordSettings = security.getChild(SECURITY_PASSWORD_SETTINGS, namespace);
         Assertions.assertNotNull(passwordSettings);
-        Element encryptionPolicy = passwordSettings.getChild(PASSWORD_SETTINGS_ENCRYPTION_POLICY, namespace);
+        Element encryptionPolicy = passwordSettings.getChild(ENCRYPTION_POLICY, namespace);
         Assertions.assertNull(encryptionPolicy);
 
         Map<String, Object> config = AccessConfigHolder.getInstance().drainConfig();
@@ -73,7 +73,7 @@ class MovePasswordEncryptionPolicyToConfigServiceConverterTest extends XmlConver
         Assertions.assertNotNull(security);
         Element passwordSettings = security.getChild(SECURITY_PASSWORD_SETTINGS, namespace);
         Assertions.assertNotNull(passwordSettings);
-        Element encryptionPolicy = passwordSettings.getChild(PASSWORD_SETTINGS_ENCRYPTION_POLICY, namespace);
+        Element encryptionPolicy = passwordSettings.getChild(ENCRYPTION_POLICY, namespace);
         Assertions.assertNull(encryptionPolicy);
 
         Map<String, Object> config = AccessConfigHolder.getInstance().drainConfig();
