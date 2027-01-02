@@ -30,7 +30,9 @@ import org.springframework.ldap.core.DirContextAdapter;
 import org.springframework.ldap.core.DirContextOperations;
 import org.springframework.ldap.core.DistinguishedName;
 import org.springframework.ldap.core.support.LdapContextSource;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.ldap.search.LdapUserSearch;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.testng.Assert;
@@ -105,6 +107,27 @@ public class LDAPLoginTest extends ArtifactoryHomeBoundTest {
         DirContextOperations user = login(USER_NAME_WITHOUT_LIST_CONTENTS, USER_PASSWORD_WITHOUT_LIST_CONTENTS,
                 USER_WITHOUT_LIST_CONTENTS_DN_ADMIN, authenticator);
         assertThat(user.getDn().toString()).isEqualTo(USER_WITHOUT_LIST_CONTENTS_DN_ADMIN);
+    }
+
+    @Test
+    public void aUserNoSearchFindsFailsLikeBadCredentials() {
+        ArtifactoryBindAuthenticator authenticator = authenticateWithSearchFilter();
+        LdapUserSearch search = EasyMock.createMock(LdapUserSearch.class);
+        EasyMock.expect(search.searchForUser("ghost"))
+                .andThrow(new UsernameNotFoundException("user: 'ghost' not found in directory."));
+        EasyMock.replay(search);
+        List<LdapUserSearch> searches = new ArrayList<>();
+        searches.add(search);
+        ReflectionTestUtils.setField(authenticator, "userSearches", searches);
+
+        try {
+            authenticator.authenticate(new UsernamePasswordAuthenticationToken("ghost", "secret"));
+            Assert.fail("A user no search finds must not authenticate");
+        } catch (LdapUserNotFoundException e) {
+            // the client gets what a wrong password gets
+            assertThat(e).isInstanceOf(BadCredentialsException.class);
+            assertThat(e.getMessage()).isEqualTo("Bad credentials");
+        }
     }
 
     private DirContextOperations login(String userName, String password, String userDn,

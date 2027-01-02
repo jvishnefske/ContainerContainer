@@ -73,6 +73,7 @@ public class ArtifactoryLdapAuthenticationProviderTest extends ArtifactoryHomeBo
         doReturn(null).when(uncategorizedLdapExceptionSomeCause).getMessage();
         return new Object[][] {
                 {mock(BadCredentialsException.class), false},
+                {new LdapUserNotFoundException("Bad credentials"), true},
                 {mock(CommunicationException.class), false},
                 {uncategorizedLdapException, false},
                 {uncategorizedLdapExceptionNullCause, true},
