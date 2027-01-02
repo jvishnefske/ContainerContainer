@@ -118,6 +118,22 @@ class EnableDisableReplicationsServiceTest extends ArtifactoryHomeBoundJUnitTest
         verify(centralConfigService, times(1)).saveEditedDescriptorAndReload(mutableCentralConfigDescriptor);
     }
 
+    @Test
+    void testExecuteSkipsRemoteReplicationWithoutRepoConfig() {
+        MutableCentralConfigDescriptor mutableCentralConfigDescriptor =
+                Mockito.mock(MutableCentralConfigDescriptor.class);
+        when(centralConfigService.getMutableDescriptor()).thenReturn(mutableCentralConfigDescriptor);
+        when(mutableCentralConfigDescriptor.getLocalReplications()).thenReturn(List.of());
+        when(mutableCentralConfigDescriptor.getRemoteReplications()).thenReturn(
+                List.of(getRemoteReplicationDescriptor(REPO_REMOTE)));
+        // no remote repository configuration is found for REPO_REMOTE
+        enableDisableReplicationService.execute(artifactoryRequest, artifactoryResponse);
+        assertEquals(HttpStatus.SC_CREATED, artifactoryResponse.getResponseCode());
+        assertFalse(mutableCentralConfigDescriptor.getRemoteReplications().get(0).isEnabled());
+        verify(securityService, times(1)).isProjectAdmin(refEq(new RepoPathImpl(REPO_REMOTE, "")));
+        verify(centralConfigService, times(1)).saveEditedDescriptorAndReload(mutableCentralConfigDescriptor);
+    }
+
     private LocalReplicationDescriptor getLocalReplicationDescriptor(String repoKey) {
         LocalReplicationDescriptor replicationBaseDescriptor = new LocalReplicationDescriptor();
         replicationBaseDescriptor.setRepoKey(repoKey);

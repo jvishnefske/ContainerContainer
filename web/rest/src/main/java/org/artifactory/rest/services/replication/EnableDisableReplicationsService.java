@@ -32,7 +32,6 @@ import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
 
-import jakarta.annotation.Nullable;
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
@@ -64,20 +63,19 @@ public class EnableDisableReplicationsService extends BaseReplicationService {
     private void handleRemoteReplications(ReplicationEnableDisableRequest request, CentralConfigDescriptor descriptor) {
         descriptor.getRemoteReplications().stream()
                 .filter(remoteReplicationDescriptor -> isAdminForRepo(remoteReplicationDescriptor.getRepoKey()))
-                .forEach(replication -> enableOrDisable(replication, getRemoteUrl(replication.getRepoKey()),
-                        request));
+                .forEach(replication -> {
+                    RemoteRepoConfig remoteRepoConfig =
+                            repositoryService.remoteRepoConfigByKey(replication.getRepoKey());
+                    // a replication of a remote repository without a configuration has no URL to match
+                    if (remoteRepoConfig != null) {
+                        enableOrDisable(replication, remoteRepoConfig.getRepoTypeConfig().getUrl(), request);
+                    }
+                });
     }
 
-    @Nullable
-    private String getRemoteUrl(String repoKey) {
-        RemoteRepoConfig remoteRepoConfig = repositoryService.remoteRepoConfigByKey(repoKey);
-        return remoteRepoConfig == null ? null : remoteRepoConfig.getRepoTypeConfig().getUrl();
-    }
-
-    private void enableOrDisable(ReplicationBaseDescriptor replication, @Nullable String url,
+    private void enableOrDisable(ReplicationBaseDescriptor replication, String url,
             ReplicationEnableDisableRequest request) {
-        // a replication of a repository without a configuration has no URL to match
-        if (url != null && PathMatcher.matches(url, request.getInclude(), request.getExclude(), false)) {
+        if (PathMatcher.matches(url, request.getInclude(), request.getExclude(), false)) {
             replication.setEnabled(request.isEnable());
         }
     }
